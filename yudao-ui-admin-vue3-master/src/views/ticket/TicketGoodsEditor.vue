@@ -1,6 +1,6 @@
 <template>
   <section class="goods-editor" :class="{ 'simple-editor': simple }" v-loading="busy">
-    <div class="editor-breadcrumb"
+    <div v-if="!simple" class="editor-breadcrumb"
       ><button type="button" @click="close">门票商品</button><span>/</span
       ><span>{{ model.name || '添加门票商品' }}</span></div
     >
@@ -9,6 +9,7 @@
         ><span v-if="!simple" class="step-badge">{{ String(step + 1).padStart(2, '0') }}</span
         >{{ simple ? (model.id ? '编辑门票' : '新增门票') : steps[step] }}</h2
       ><div class="editor-tools"
+        ><span v-if="simple && !model.id" class="editor-progress">{{ readyCount }}/3 项完成</span
         ><span class="edit-state" :class="{ dirty: changed }">{{
           changed ? '有未保存修改' : '尚无修改'
         }}</span
@@ -17,12 +18,6 @@
         }}</el-button
         ><el-button :icon="Close" text :disabled="busy" @click="close">返回列表</el-button></div
       ></header
-    >
-    <div v-if="simple" class="onboarding-note"
-      ><div
-        ><strong>{{ model.id ? '修改门票，保存后生效' : '从上往下填好这三项，就可以上架' }}</strong
-        ><p>门票资料 → 日期和场次 → 票价与张数</p></div
-      ><span>{{ readyCount }}/3 已完成</span></div
     >
     <div ref="editorBody" class="editor-body">
       <el-alert
@@ -39,365 +34,374 @@
         ></el-alert
       >
       <template v-if="simple || step === 0">
-        <div v-if="simple" class="simple-section-title"
-          ><span>1</span><h3>卖什么票？</h3><p>填好名称和购票说明，封面可稍后补充</p></div
-        >
-        <div class="product-form-layout">
-          <div class="cover-column"
-            ><UploadImg v-model="model.coverUrl" width="100%" :height="simple ? '200px' : '310px'"
-              ><template #empty><Picture /><span>上传商品封面</span></template
-              ><template #tip>竖版图片 · JPG / PNG · 5MB以内</template></UploadImg
-            ><el-input
-              v-if="!simple || advancedSettings"
-              v-model="model.coverUrl"
-              placeholder="或粘贴 HTTPS 图片地址"
-              class="url-input"
-          /></div>
-          <el-form @submit.prevent label-width="86px" label-position="left" class="product-fields">
-            <el-form-item label="门票名称" required
+        <section class="editor-section basic-section">
+          <div v-if="simple" class="simple-section-title"><h3>基本信息</h3></div>
+          <div class="product-form-layout">
+            <div class="cover-column"
+              ><UploadImg v-model="model.coverUrl" width="100%" :height="simple ? '128px' : '310px'"
+                ><template #empty><Picture /><span>上传封面</span></template
+                ><template #tip>JPG / PNG · 5MB以内</template></UploadImg
               ><el-input
-                v-model="model.name"
-                maxlength="60"
-                show-word-limit
-                placeholder="例如：西安千古情演出票"
-            /></el-form-item>
-            <el-form-item v-if="!simple" label="类目"
-              ><div class="category-select"
-                ><span class="category-badge">景区</span><span>/</span
-                ><span class="category-badge">演出门票</span></div
-              ></el-form-item
+                v-if="!simple || advancedSettings"
+                v-model="model.coverUrl"
+                placeholder="或粘贴 HTTPS 图片地址"
+                class="url-input"
+            /></div>
+            <el-form
+              @submit.prevent
+              label-width="86px"
+              label-position="left"
+              class="product-fields"
             >
-            <el-form-item v-if="!simple" label="规格"
-              ><button type="button" class="field-summary spec-entry" @click="go(1)"
-                ><span>{{
-                  rows.length ? `已设置 ${rows.length} 个组合` : '设置场次、区域与门票类别'
-                }}</span
-                ><b>编辑规格 ›</b></button
-              ></el-form-item
-            >
-            <el-form-item v-if="!simple" label="价格"
-              ><div class="field-summary">{{
-                rows.length ? `¥${priceRange} ～ ¥${maxPrice}` : '设置规格后自动汇总'
-              }}</div></el-form-item
-            >
-            <el-form-item v-if="!simple" label="库存"
-              ><div class="field-summary"
-                >{{ rows.length ? `基准库存合计 ${totalStock} 份` : '设置规格后自动汇总'
-                }}<span v-if="rows.length" class="summary-note">实际余票见价格日历</span></div
-              ></el-form-item
-            >
-            <el-form-item label="购票说明" required
-              ><el-input
-                v-model="model.description"
-                type="textarea"
-                :rows="5"
-                maxlength="2000"
-                show-word-limit
-                placeholder="请填写包含项目、购票要求、取票方式和入场须知。"
-            /></el-form-item>
-          </el-form>
-        </div>
+              <el-form-item label="门票名称" required
+                ><el-input
+                  v-model="model.name"
+                  maxlength="60"
+                  show-word-limit
+                  placeholder="例如：西安千古情演出票"
+              /></el-form-item>
+              <el-form-item v-if="!simple" label="类目"
+                ><div class="category-select"
+                  ><span class="category-badge">景区</span><span>/</span
+                  ><span class="category-badge">演出门票</span></div
+                ></el-form-item
+              >
+              <el-form-item v-if="!simple" label="规格"
+                ><button type="button" class="field-summary spec-entry" @click="go(1)"
+                  ><span>{{
+                    rows.length ? `已设置 ${rows.length} 个组合` : '设置场次、区域与门票类别'
+                  }}</span
+                  ><b>编辑规格 ›</b></button
+                ></el-form-item
+              >
+              <el-form-item v-if="!simple" label="价格"
+                ><div class="field-summary">{{
+                  rows.length ? `¥${priceRange} ～ ¥${maxPrice}` : '设置规格后自动汇总'
+                }}</div></el-form-item
+              >
+              <el-form-item v-if="!simple" label="库存"
+                ><div class="field-summary"
+                  >{{ rows.length ? `基准库存合计 ${totalStock} 份` : '设置规格后自动汇总'
+                  }}<span v-if="rows.length" class="summary-note">实际余票见价格日历</span></div
+                ></el-form-item
+              >
+              <el-form-item label="购票说明" required
+                ><el-input
+                  v-model="model.description"
+                  type="textarea"
+                  :rows="simple ? 3 : 5"
+                  maxlength="2000"
+                  show-word-limit
+                  placeholder="请填写包含项目、购票要求、取票方式和入场须知。"
+              /></el-form-item>
+            </el-form>
+          </div>
+        </section>
       </template>
       <template v-if="simple || step === 1"
-        ><div v-if="simple" class="simple-section-title"
-          ><span>2</span><h3>哪天、几点可以用？</h3><p>一次设置多天，库存按每天每场分别计算</p></div
-        ><div v-if="simple" class="simple-dates"
-          ><label>{{ model.id ? '更新日期' : '可售日期' }}</label
-          ><el-date-picker
-            v-if="applySchedule"
-            v-model="dateRange"
-            type="daterange"
-            value-format="YYYY-MM-DD"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            :disabled-date="disabledDate" /><span v-else class="muted"
-            >保留已保存的日期、价格和库存</span
-          ><el-switch
-            v-if="model.id"
-            v-model="applySchedule"
-            active-text="修改指定日期的价格库存"
-            @change="setScheduleUpdate" /></div
-        ><div v-if="simple && model.id && applySchedule" class="overwrite-note"
-          ><el-checkbox v-model="overwrite">同时更新这些日期已有的价格和库存</el-checkbox
-          ><span>不勾选时仅补充缺少的排期</span></div
-        >
-        <p v-if="!simple" class="page-description">选择规格值，自动生成可售组合</p>
-        <div class="dimensions-table"
-          ><div
-            v-for="(d, i) in model.dimensions"
-            v-show="!simple || d.name === '演出场次' || d.name === '区域位置' || advancedSettings"
-            :key="d.name"
-            class="dimension-row"
-            ><div class="dimension-label"
-              ><strong>{{ d.name }}</strong
-              ><el-button
-                v-if="!simple && d.name !== '演出场次'"
-                link
-                class="remove-dimension"
-                @click="removeDimension(i)"
-                >移除</el-button
-              ></div
-            ><div class="value-chips"
-              ><el-tag
-                v-for="v in d.values"
-                :key="v"
-                closable
-                effect="light"
-                size="large"
-                @close="removeValue(i, v)"
-                >{{ v }}</el-tag
-              ><div
-                v-if="
-                  d.name === '区域位置' && defaultAreas.some((area) => !d.values.includes(area))
-                "
-                class="default-area-options"
-                ><span>常用区域</span
-                ><el-button
-                  v-for="area in defaultAreas"
-                  :key="area"
-                  size="small"
-                  :type="d.values.includes(area) ? 'primary' : 'default'"
-                  plain
-                  :disabled="d.values.includes(area)"
-                  @click="addDefaultArea(i, area)"
-                  >{{ d.values.includes(area) ? '✓ ' : '+ ' }}{{ area }}</el-button
-                ><el-button size="small" link type="primary" @click="addDefaultAreas(i)"
-                  >全部添加</el-button
-                ></div
-              ><template v-if="simple"
-                ><el-time-picker
-                  v-if="d.name === '演出场次'"
-                  v-model="inputs[i]"
-                  format="HH:mm"
-                  value-format="HH:mm"
-                  placeholder="选择演出时间"
-                  style="width: 150px"
-                />
-                <el-input
-                  v-else
-                  v-model="inputs[i]"
-                  :placeholder="d.name === '演出场次' ? '选择演出时间' : '输入名称'"
-                  maxlength="40"
-                  style="width: 150px"
-                  @keyup.enter="addValue(i)"
-                /><el-button plain @click="addValue(i)">{{
-                  d.name === '演出场次' ? '增加场次' : '添加'
-                }}</el-button></template
-              ><el-popover v-else trigger="click" width="260" placement="bottom-start"
-                ><template #reference><el-button plain :icon="Plus">添加</el-button></template
-                ><div class="add-value-popover"
-                  ><span>添加{{ d.name }}</span
-                  ><el-input
-                    v-model="inputs[i]"
-                    :placeholder="d.name === '演出场次' ? '例如 13:00' : '输入规格值'"
-                    maxlength="40"
-                    @keyup.enter="addValue(i)"
-                  /><el-button type="primary" @click="addValue(i)">确认添加</el-button></div
-                ></el-popover
-              ></div
-            ></div
-          ></div
-        >
-        <el-popover
-          v-if="!simple && model.dimensions.length < 4"
-          trigger="click"
-          width="300"
-          placement="bottom-start"
-          ><template #reference
-            ><button type="button" class="add-spec-entry"
-              ><Plus />添加规格项<ArrowDown /></button></template
-          ><div class="add-value-popover"
-            ><span>自定义规格项</span
-            ><el-input
-              v-model="dimensionName"
-              placeholder="例如：票面票价"
-              maxlength="20"
-              @keyup.enter="addDimension"
-            /><el-button type="primary" @click="addDimension">添加规格项</el-button></div
-          ></el-popover
-        >
-        <div v-if="!simple" class="combination-banner"
-          ><Grid /><strong
-            >{{ model.dimensions.map((d) => `${d.values.length}个${d.name}`).join(' × ') }} =
-            <b>{{ combinationCount }}</b> 个组合</strong
-          ><span>最多200个组合</span></div
-        >
-      </template>
-      <template v-if="simple || step === 2"
-        ><div v-if="simple" class="simple-section-title"
-          ><span>3</span><h3>多少钱、每场卖多少张？</h3><p>设置每个票种的售价和每天每场总张数</p
-          ><el-button link type="primary" @click="advancedSettings = !advancedSettings">{{
-            advancedSettings ? '收起高级设置' : '高级设置'
-          }}</el-button></div
-        >
-        <div v-if="!simple || advancedSettings" class="date-toolbar"
-          ><div class="date-control"
-            ><label>售卖日期</label
+        ><section class="editor-section schedule-section"
+          ><div v-if="simple" class="simple-section-title"><h3>售卖设置</h3></div
+          ><div v-if="simple" class="simple-dates"
+            ><label>{{ model.id ? '更新日期' : '可售日期' }}</label
             ><el-date-picker
               v-if="applySchedule"
               v-model="dateRange"
               type="daterange"
+              value-format="YYYY-MM-DD"
               start-placeholder="开始日期"
               end-placeholder="结束日期"
-              value-format="YYYY-MM-DD"
-              :disabled-date="disabledDate"
-              style="width: 300px"
-            /><span v-else class="muted">保留已保存排期</span></div
-          ><div class="date-control"
-            ><label>提前停售</label
-            ><el-input-number
-              v-model="cutoff"
-              :disabled="!!model.id && !applySchedule"
-              :min="0"
-              :max="43200"
-              :precision="0"
-              controls-position="right"
-              style="width: 130px"
-            /><span class="muted">分钟</span></div
-          ><el-switch v-if="model.id" v-model="applySchedule" active-text="更新指定日期的排期"
-        /></div>
-        <div v-if="!simple && model.id && applySchedule" class="overwrite-note"
-          ><el-checkbox v-model="overwrite">覆盖所选日期已有排期的价格、库存和状态</el-checkbox
-          ><span>默认仅补充新排期</span></div
-        >
-        <div v-if="!simple && model.id && !applySchedule" class="schedule-guidance"
-          ><InfoFilled /><div
-            ><strong>已有排期保持原价与库存</strong
-            ><p
-              >要批量调整，请开启“更新指定日期的排期”，选择日期后勾选覆盖。只调整某一天，可打开“日期差异设置”。</p
-            ></div
-          ><el-button type="primary" plain @click="applySchedule = true"
-            >设置更新日期</el-button
-          ></div
-        >
-        <div v-if="simple && !model.id" class="simple-ticket-entry"
-          ><span>票种</span
-          ><el-tag
-            v-for="value in model.dimensions.find((d) => d.name === '门票类别')?.values || []"
-            :key="value"
-            closable
-            @close="
-              removeValue(
-                model.dimensions.findIndex((d) => d.name === '门票类别'),
-                value
-              )
-            "
-            >{{ value }}</el-tag
-          ><el-input
-            v-model="quickTicketName"
-            placeholder="例如：成人票、儿童票"
-            maxlength="40"
-            style="width: 180px"
-            @keyup.enter="addQuickTicket"
-          /><el-button @click="addQuickTicket">增加票种</el-button></div
-        >
-        <el-tabs v-model="priceTab" class="price-tabs"
-          ><el-tab-pane label="区域价格与场次库存" name="prices"
-            ><div v-if="model.id && !applySchedule" class="edit-scope-note"
-              ><span>当前价格仅供查看；改价前请选择生效日期。</span
-              ><el-button link type="primary" @click="enablePriceUpdate"
-                >设置改价日期</el-button
-              ></div
-            >
-            <div class="area-pricing-heading"
-              ><h4>区域设置价格</h4
-              ><p>每个区域、每种票填一次售价，应用到所选日期的所有场次。</p></div
-            >
-            <el-empty
-              v-if="!areaPriceGroups.length"
-              description="先添加场次、座位区域和票种，再填写区域价格"
-              :image-size="60"
-            />
-            <div class="area-price-grid"
-              ><section v-for="area in areaPriceGroups" :key="area.name" class="area-price-card"
-                ><header
-                  ><strong>{{ area.name }}</strong
-                  ><span>所有场次共用</span></header
-                ><div v-for="ticket in area.tickets" :key="ticket.key" class="area-price-row"
-                  ><div
-                    ><span>{{ ticket.label }}</span
-                    ><small v-if="ticket.mixed">原有场次价格不同，填写后统一</small></div
-                  ><el-input-number
-                    :model-value="ticket.price"
-                    :disabled="!!model.id && !applySchedule"
-                    :min="0.01"
-                    :max="1000000"
-                    :precision="2"
-                    :controls="false"
-                    placeholder="填写售价（元）"
+              :disabled-date="disabledDate" /><span v-else class="muted"
+              >保留已保存的日期、价格和库存</span
+            ><el-switch
+              v-if="model.id"
+              v-model="applySchedule"
+              active-text="调整排期"
+              @change="setScheduleUpdate" /></div
+          ><div v-if="simple && model.id && applySchedule" class="overwrite-note"
+            ><el-checkbox v-model="overwrite">覆盖所选日期已有价格和库存</el-checkbox
+            ><span>不勾选则仅新增排期</span></div
+          >
+          <p v-if="!simple" class="page-description">选择规格值，自动生成可售组合</p>
+          <div class="dimensions-table"
+            ><div
+              v-for="(d, i) in model.dimensions"
+              v-show="!simple || d.name === '演出场次' || d.name === '区域位置' || advancedSettings"
+              :key="d.name"
+              class="dimension-row"
+              ><div class="dimension-label"
+                ><strong>{{ d.name }}</strong
+                ><el-button
+                  v-if="!simple && d.name !== '演出场次'"
+                  link
+                  class="remove-dimension"
+                  @click="removeDimension(i)"
+                  >移除</el-button
+                ></div
+              ><div class="value-chips"
+                ><el-tag
+                  v-for="v in d.values"
+                  :key="v"
+                  closable
+                  effect="light"
+                  size="large"
+                  @close="removeValue(i, v)"
+                  >{{ v }}</el-tag
+                ><div
+                  v-if="
+                    d.name === '区域位置' && defaultAreas.some((area) => !d.values.includes(area))
+                  "
+                  class="default-area-options"
+                  ><span>常用区域</span
+                  ><el-button
+                    v-for="area in defaultAreas"
+                    :key="area"
+                    size="small"
+                    :type="d.values.includes(area) ? 'primary' : 'default'"
+                    plain
+                    :disabled="d.values.includes(area)"
+                    @click="addDefaultArea(i, area)"
+                    >{{ d.values.includes(area) ? '✓ ' : '+ ' }}{{ area }}</el-button
+                  ><el-button size="small" link type="primary" @click="addDefaultAreas(i)"
+                    >全部添加</el-button
+                  ></div
+                ><template v-if="simple"
+                  ><el-time-picker
+                    v-if="d.name === '演出场次'"
+                    v-model="inputs[i]"
+                    format="HH:mm"
+                    value-format="HH:mm"
+                    placeholder="选择演出时间"
                     style="width: 150px"
-                    @update:model-value="(value) => updateTicketGroup(ticket.key, 'yuan', value)"
-                  /><span class="price-unit">元</span></div
-                ></section
+                  />
+                  <el-input
+                    v-else
+                    v-model="inputs[i]"
+                    :placeholder="d.name === '演出场次' ? '选择演出时间' : '输入名称'"
+                    maxlength="40"
+                    style="width: 150px"
+                    @keyup.enter="addValue(i)"
+                  /><el-button plain @click="addValue(i)">{{
+                    d.name === '演出场次' ? '增加场次' : '添加'
+                  }}</el-button></template
+                ><el-popover v-else trigger="click" width="260" placement="bottom-start"
+                  ><template #reference><el-button plain :icon="Plus">添加</el-button></template
+                  ><div class="add-value-popover"
+                    ><span>添加{{ d.name }}</span
+                    ><el-input
+                      v-model="inputs[i]"
+                      :placeholder="d.name === '演出场次' ? '例如 13:00' : '输入规格值'"
+                      maxlength="40"
+                      @keyup.enter="addValue(i)"
+                    /><el-button type="primary" @click="addValue(i)">确认添加</el-button></div
+                  ></el-popover
+                ></div
               ></div
-            >
-            <div class="inventory-heading"
-              ><h4>各场次库存</h4><p>库存单独填写；调整区域价格不会改变这里的张数。</p></div
-            >
-            <el-table :data="rows" row-key="key" class="sku-table" max-height="430"
-              ><el-table-column
-                v-for="(d, i) in model.dimensions"
-                :key="d.name"
-                :label="
-                  d.name === '演出场次'
-                    ? '场次'
-                    : d.name === '区域位置'
-                      ? '区域'
-                      : d.name === '门票类别'
-                        ? '票类'
-                        : d.name
-                "
-                min-width="100"
-                ><template #default="{ row }">{{ row.values[i] }}</template></el-table-column
-              ><el-table-column label="每天每场库存" width="120"
-                ><template #default="{ row }"
-                  ><el-input-number
-                    v-model="row.stock"
-                    :disabled="!!model.id && !applySchedule"
-                    :min="0"
-                    :max="10000000"
-                    :precision="0"
-                    :controls="false"
-                    style="width: 90px" /></template></el-table-column
-              ><el-table-column label="状态" width="100"
-                ><template #default="{ row }"
-                  ><el-switch
-                    v-model="row.enabled"
-                    inline-prompt
-                    active-text="可售"
-                    inactive-text="停售" /></template></el-table-column
-              ><el-table-column label="详情" width="80"
-                ><template #default="{ row }"
-                  ><el-button link type="primary" @click="detailRow = row"
-                    >票种设置</el-button
-                  ></template
-                ></el-table-column
-              ></el-table
-            >
-            <p class="table-note"
-              ><InfoFilled />每行对应一个场次的票种，库存包含已售出和付款中占用的数量。</p
-            > </el-tab-pane
-          ><el-tab-pane v-if="!simple || advancedSettings" label="特殊日期设置" name="dates"
-            ><div v-if="!model.id" class="date-empty"
-              ><Calendar /><h3>先确认规格并保存商品</h3
-              ><p>保存后可以分别设置节假日价格、某天库存或停售日期。</p
-              ><el-button @click="go(0)">返回商品</el-button></div
-            ><el-table v-else :data="rows"
-              ><el-table-column label="规格组合"
-                ><template #default="{ row }">{{
-                  row.values.join(' / ')
-                }}</template></el-table-column
-              ><el-table-column label="日期价格与库存" width="180"
-                ><template #default="{ row }"
-                  ><el-button v-if="row.id" link type="primary" @click="openCalendar(row)"
-                    >打开价格日历</el-button
-                  ><span v-else class="muted">新增组合，请先保存</span></template
-                ></el-table-column
-              ></el-table
-            ></el-tab-pane
-          ></el-tabs
-        >
-      </template>
+            ></div
+          >
+          <el-popover
+            v-if="!simple && model.dimensions.length < 4"
+            trigger="click"
+            width="300"
+            placement="bottom-start"
+            ><template #reference
+              ><button type="button" class="add-spec-entry"
+                ><Plus />添加规格项<ArrowDown /></button></template
+            ><div class="add-value-popover"
+              ><span>自定义规格项</span
+              ><el-input
+                v-model="dimensionName"
+                placeholder="例如：票面票价"
+                maxlength="20"
+                @keyup.enter="addDimension"
+              /><el-button type="primary" @click="addDimension">添加规格项</el-button></div
+            ></el-popover
+          >
+          <div v-if="!simple" class="combination-banner"
+            ><Grid /><strong
+              >{{ model.dimensions.map((d) => `${d.values.length}个${d.name}`).join(' × ') }} =
+              <b>{{ combinationCount }}</b> 个组合</strong
+            ><span>最多200个组合</span></div
+          >
+        </section></template
+      >
+      <template v-if="simple || step === 2"
+        ><section class="editor-section pricing-section"
+          ><div v-if="simple" class="simple-section-title"
+            ><h3>票价与库存</h3> ><el-button link type="primary" @click="toggleAdvancedSettings">{{
+              advancedSettings ? '收起设置' : '更多设置'
+            }}</el-button></div
+          >
+          <div v-if="!simple || advancedSettings" class="date-toolbar"
+            ><div v-if="!simple" class="date-control"
+              ><label>售卖日期</label
+              ><el-date-picker
+                v-if="applySchedule"
+                v-model="dateRange"
+                type="daterange"
+                start-placeholder="开始日期"
+                end-placeholder="结束日期"
+                value-format="YYYY-MM-DD"
+                :disabled-date="disabledDate"
+                style="width: 300px"
+              /><span v-else class="muted">保留已保存排期</span></div
+            ><div class="date-control"
+              ><label>提前停售</label
+              ><el-input-number
+                v-model="cutoff"
+                :disabled="!!model.id && !applySchedule"
+                :min="0"
+                :max="43200"
+                :precision="0"
+                controls-position="right"
+                style="width: 130px"
+              /><span class="muted">分钟</span></div
+            ><el-switch
+              v-if="model.id && !simple"
+              v-model="applySchedule"
+              active-text="更新指定日期的排期"
+          /></div>
+          <div v-if="!simple && model.id && applySchedule" class="overwrite-note"
+            ><el-checkbox v-model="overwrite">覆盖所选日期已有排期的价格、库存和状态</el-checkbox
+            ><span>默认仅补充新排期</span></div
+          >
+          <div v-if="!simple && model.id && !applySchedule" class="schedule-guidance"
+            ><InfoFilled /><div
+              ><strong>已有排期保持原价与库存</strong
+              ><p
+                >要批量调整，请开启“更新指定日期的排期”，选择日期后勾选覆盖。只调整某一天，可打开“日期差异设置”。</p
+              ></div
+            ><el-button type="primary" plain @click="applySchedule = true"
+              >设置更新日期</el-button
+            ></div
+          >
+          <div v-if="simple && !model.id" class="simple-ticket-entry"
+            ><span>票种</span
+            ><el-tag
+              v-for="value in model.dimensions.find((d) => d.name === '门票类别')?.values || []"
+              :key="value"
+              closable
+              @close="
+                removeValue(
+                  model.dimensions.findIndex((d) => d.name === '门票类别'),
+                  value
+                )
+              "
+              >{{ value }}</el-tag
+            ><el-input
+              v-model="quickTicketName"
+              placeholder="例如：成人票、儿童票"
+              maxlength="40"
+              style="width: 180px"
+              @keyup.enter="addQuickTicket"
+            /><el-button @click="addQuickTicket">增加票种</el-button></div
+          >
+          <el-tabs
+            v-model="priceTab"
+            class="price-tabs"
+            :class="{ 'single-price-tab': simple && !advancedSettings }"
+            ><el-tab-pane label="票价与库存" name="prices"
+              ><div v-if="model.id && !applySchedule" class="edit-scope-note"
+                ><span>当前价格仅供查看；改价前请选择生效日期。</span
+                ><el-button link type="primary" @click="enablePriceUpdate"
+                  >设置改价日期</el-button
+                ></div
+              >
+              <div class="pricing-workspace"
+                ><div class="price-panel"
+                  ><div class="area-pricing-heading"
+                    ><h4>区域票价</h4><p>应用到所选日期的各场次</p></div
+                  >
+                  <el-empty
+                    v-if="!areaPriceGroups.length"
+                    description="先添加场次、座位区域和票种，再填写区域价格"
+                    :image-size="60"
+                  />
+                  <el-table v-else :data="areaPriceRows" class="price-matrix" max-height="350">
+                    <el-table-column prop="area" label="区域" min-width="88" />
+                    <el-table-column prop="label" label="票类" min-width="90" />
+                    <el-table-column label="售价（元）" width="145"
+                      ><template #default="{ row }">
+                        <el-input-number
+                          :model-value="row.price"
+                          :disabled="!!model.id && !applySchedule"
+                          :min="0.01"
+                          :max="1000000"
+                          :precision="2"
+                          :controls="false"
+                          :placeholder="row.mixed ? '价格不同' : '填写售价'"
+                          style="width: 116px"
+                          @update:model-value="(value) => updateTicketGroup(row.key, 'yuan', value)"
+                        /><small v-if="row.mixed" class="mixed-price-note">填写后统一价格</small>
+                      </template></el-table-column
+                    >
+                  </el-table> </div
+                ><div class="stock-panel"
+                  ><div class="inventory-heading"><h4>场次库存</h4><p>按每天、每场分别计算</p></div>
+                  <el-table :data="rows" row-key="key" class="sku-table" max-height="350"
+                    ><el-table-column
+                      v-for="(d, i) in model.dimensions"
+                      :key="d.name"
+                      :label="
+                        d.name === '演出场次'
+                          ? '场次'
+                          : d.name === '区域位置'
+                            ? '区域'
+                            : d.name === '门票类别'
+                              ? '票类'
+                              : d.name
+                      "
+                      min-width="100"
+                      ><template #default="{ row }">{{ row.values[i] }}</template></el-table-column
+                    ><el-table-column label="每场库存" width="112"
+                      ><template #default="{ row }"
+                        ><el-input-number
+                          v-model="row.stock"
+                          :disabled="!!model.id && !applySchedule"
+                          :min="0"
+                          :max="10000000"
+                          :precision="0"
+                          :controls="false"
+                          style="width: 90px" /></template></el-table-column
+                    ><el-table-column label="状态" width="100"
+                      ><template #default="{ row }"
+                        ><el-switch
+                          v-model="row.enabled"
+                          inline-prompt
+                          active-text="可售"
+                          inactive-text="停售" /></template></el-table-column
+                    ><el-table-column label="详情" width="80"
+                      ><template #default="{ row }"
+                        ><el-button link type="primary" @click="detailRow = row"
+                          >票种设置</el-button
+                        ></template
+                      ></el-table-column
+                    ></el-table
+                  >
+                  <p class="table-note"><InfoFilled />总库存包含已售和付款中占用。</p>
+                </div></div
+              ></el-tab-pane
+            ><el-tab-pane v-if="!simple || advancedSettings" label="特殊日期设置" name="dates"
+              ><div v-if="!model.id" class="date-empty"
+                ><Calendar /><h3>先确认规格并保存商品</h3
+                ><p>保存后可以分别设置节假日价格、某天库存或停售日期。</p
+                ><el-button @click="go(0)">返回商品</el-button></div
+              ><el-table v-else :data="rows"
+                ><el-table-column label="规格组合"
+                  ><template #default="{ row }">{{
+                    row.values.join(' / ')
+                  }}</template></el-table-column
+                ><el-table-column label="日期价格与库存" width="180"
+                  ><template #default="{ row }"
+                    ><el-button v-if="row.id" link type="primary" @click="openCalendar(row)"
+                      >打开价格日历</el-button
+                    ><span v-else class="muted">新增组合，请先保存</span></template
+                  ></el-table-column
+                ></el-table
+              ></el-tab-pane
+            ></el-tabs
+          >
+        </section></template
+      >
       <template v-if="!simple && step === 3">
         <div class="preview-grid"
           ><div class="product-preview"
@@ -460,16 +464,14 @@
           ></div
         >
       </template>
-      <div v-if="simple" class="publish-summary"
-        ><span>上架后，游客将看到</span><strong>{{ publishSummary }}</strong
-        ><p>只有点击确认上架后，门票才会在小程序中开放购买。</p></div
-      >
     </div>
     <footer class="editor-footer"
       ><div class="footer-hint"
         ><InfoFilled /><span>{{
           simple
-            ? '填好后先保存，或确认上架让游客购买'
+            ? model.id
+              ? '保存后生效，历史订单不变'
+              : '保存草稿或直接上架'
             : step === 0
               ? '价格与库存由规格组合自动汇总'
               : step === 1
@@ -482,9 +484,10 @@
         ><template v-if="simple"
           ><el-button
             v-hasPermi="['ticket:config:update']"
+            :type="model.enabled ? 'primary' : 'default'"
             :disabled="busy"
             @click="save(model.enabled)"
-            >{{ model.enabled ? '保存修改' : '先保存' }}</el-button
+            >{{ model.enabled ? '保存修改' : '保存草稿' }}</el-button
           ><el-button
             v-if="!model.enabled"
             v-hasPermi="['ticket:config:update']"
@@ -738,6 +741,15 @@ const areaPriceGroups = computed(() => {
   }
   return [...groups.values()]
 })
+const areaPriceRows = computed(() =>
+  areaPriceGroups.value.flatMap((area) =>
+    area.tickets.map((ticket) => ({ ...ticket, area: area.name }))
+  )
+)
+function toggleAdvancedSettings() {
+  advancedSettings.value = !advancedSettings.value
+  if (!advancedSettings.value) priceTab.value = 'prices'
+}
 const uniformTicketSettings = computed(() =>
   ticketRows.value.every((group) => {
     const key = (row: Row) =>
@@ -2140,5 +2152,277 @@ defineExpose({ close })
 }
 .default-area-options .el-button.is-disabled {
   opacity: 0.55;
+}
+/* Compact working layout for creating and editing tickets. */
+.editor-section {
+  display: contents;
+}
+.editor-progress {
+  color: #71847b;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.simple-editor {
+  min-height: 0;
+  box-shadow: none;
+}
+.simple-editor .editor-heading {
+  padding: 14px 18px;
+}
+.simple-editor .editor-heading h2 {
+  font-size: 19px;
+}
+.simple-editor .editor-body {
+  display: grid;
+  grid-template-columns: minmax(340px, 0.9fr) minmax(420px, 1.1fr);
+  gap: 14px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 14px 18px;
+  box-sizing: border-box;
+  min-height: 0;
+  align-items: start;
+  background: #f7faf8;
+}
+.simple-editor .editor-section {
+  display: block;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #e1eae5;
+  border-radius: 8px;
+  background: white;
+}
+.simple-editor .pricing-section,
+.simple-editor .editor-error {
+  grid-column: 1 / -1;
+}
+.simple-editor .editor-error {
+  margin: 0;
+}
+.simple-editor .simple-section-title {
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.simple-editor .simple-section-title h3 {
+  font-size: 14px;
+  color: #284b3c;
+}
+.simple-editor .simple-section-title .el-button {
+  padding: 0;
+  height: auto;
+}
+.simple-editor .product-form-layout {
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+}
+.simple-editor .product-fields :deep(.el-form-item) {
+  margin-bottom: 10px;
+}
+.simple-editor .product-fields :deep(.el-form-item:last-child) {
+  margin-bottom: 0;
+}
+.simple-editor .product-fields :deep(.el-form-item__label) {
+  width: 76px !important;
+  font-size: 12px;
+  color: #52665a;
+}
+.simple-editor .product-fields :deep(.el-textarea__inner) {
+  line-height: 1.6;
+}
+.simple-editor .simple-dates {
+  padding: 0;
+  border: 0;
+  margin: 0 0 10px;
+  gap: 8px;
+  border-radius: 0;
+}
+.simple-editor .simple-dates > label {
+  min-width: 58px;
+  font-size: 12px;
+}
+.simple-editor .simple-dates :deep(.el-date-editor) {
+  flex: 1;
+  min-width: 220px;
+}
+.simple-editor .simple-dates :deep(.el-switch) {
+  margin-left: auto;
+}
+.simple-editor .overwrite-note {
+  padding: 8px 10px;
+  margin: 0 0 10px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.simple-editor .dimensions-table {
+  border-radius: 6px;
+  border-color: #e7eee9;
+}
+.simple-editor .dimension-row {
+  min-height: 0;
+  padding: 8px 10px;
+  gap: 8px;
+}
+.simple-editor .dimension-label {
+  width: 58px;
+  min-width: 58px;
+  padding-top: 5px;
+  background: none;
+}
+.simple-editor .dimension-label strong {
+  font-size: 12px;
+}
+.simple-editor .value-chips {
+  gap: 6px;
+}
+.simple-editor .value-chips :deep(.el-tag) {
+  height: 28px;
+  font-size: 12px;
+  padding: 0 8px;
+}
+.simple-editor .default-area-options {
+  padding: 6px 8px;
+  gap: 5px;
+}
+.simple-editor .simple-ticket-entry {
+  padding: 0 0 10px;
+  border: 0;
+  gap: 8px;
+}
+.simple-editor .date-toolbar {
+  margin: 0 0 10px;
+  padding: 10px;
+}
+.simple-editor .price-tabs {
+  margin: 0;
+}
+.single-price-tab :deep(.el-tabs__header) {
+  display: none;
+}
+.pricing-workspace {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.8fr) minmax(480px, 1.2fr);
+  gap: 16px;
+  align-items: start;
+}
+.price-panel,
+.stock-panel {
+  min-width: 0;
+}
+.area-pricing-heading,
+.inventory-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+.area-pricing-heading h4,
+.inventory-heading h4 {
+  margin: 0;
+  font-size: 13px;
+  color: #345442;
+}
+.area-pricing-heading p,
+.inventory-heading p {
+  margin: 0;
+  font-size: 11px;
+  color: #8a988f;
+}
+.price-matrix {
+  border: 1px solid #e2ebe5;
+  border-radius: 6px;
+  overflow: hidden;
+  --el-table-header-bg-color: #f5f8f6;
+  --el-table-border-color: #eaf0ec;
+}
+.mixed-price-note {
+  display: block;
+  color: #a67b46;
+  line-height: 1.5;
+  font-size: 11px;
+}
+.simple-editor .sku-table :deep(th.el-table__cell),
+.price-matrix :deep(th.el-table__cell) {
+  height: 36px;
+  padding: 5px 0;
+  font-size: 12px;
+}
+.simple-editor .sku-table :deep(td.el-table__cell),
+.price-matrix :deep(td.el-table__cell) {
+  height: 40px;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.simple-editor .table-note {
+  margin: 8px 0 0;
+  font-size: 11px;
+}
+.simple-editor .editor-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding: 10px 18px;
+  margin: 0;
+  box-shadow: 0 -3px 12px #29473606;
+}
+.simple-editor .footer-actions .el-button {
+  min-width: 96px;
+  border-radius: 6px;
+}
+.simple-editor .footer-hint {
+  font-size: 12px;
+}
+@media (max-width: 1100px) {
+  .simple-editor .editor-body {
+    grid-template-columns: 1fr;
+  }
+  .pricing-workspace {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+@media (max-width: 600px) {
+  .simple-editor .editor-body {
+    padding: 10px;
+    gap: 10px;
+  }
+  .simple-editor .editor-section {
+    padding: 10px;
+  }
+  .simple-editor .editor-heading {
+    padding: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .simple-editor .product-form-layout {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
+  .simple-editor .product-fields :deep(.el-form-item) {
+    display: block;
+  }
+  .simple-editor .product-fields :deep(.el-form-item__label) {
+    height: 24px;
+    line-height: 24px;
+  }
+  .simple-editor .editor-footer {
+    position: static;
+    padding: 10px;
+  }
+  .simple-editor .footer-hint {
+    display: none;
+  }
+  .simple-editor .footer-actions {
+    margin-left: auto;
+  }
+  .editor-progress {
+    display: none;
+  }
 }
 </style>

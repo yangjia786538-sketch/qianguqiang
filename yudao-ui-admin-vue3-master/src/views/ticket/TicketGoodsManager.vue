@@ -4,7 +4,7 @@
       ><div
         ><h2
           >门票商品 <em>{{ goods.length }}</em></h2
-        ><p>先填门票资料，再选日期场次，最后填写票价和张数。</p></div
+        ></div
       ><el-button
         v-hasPermi="['ticket:config:update']"
         type="primary"
@@ -288,8 +288,8 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  margin: 6px 0 24px;
+  gap: 16px;
+  margin: 0 0 12px;
 }
 .kicker {
   font-size: 10px;
@@ -298,9 +298,9 @@ watch(
   font-weight: 600;
 }
 .goods-toolbar h2 {
-  font-size: 25px;
+  font-size: 20px;
   font-weight: 650;
-  margin: 8px 0;
+  margin: 4px 0;
 }
 .goods-toolbar em {
   font-style: normal;
@@ -318,29 +318,29 @@ watch(
   display: flex;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 18px;
+  margin-bottom: 12px;
 }
 .goods-list {
   min-height: 140px;
   display: grid;
-  gap: 14px;
+  gap: 10px;
 }
 .goods-card {
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: 14px;
   background: white;
-  padding: 22px;
+  padding: 12px 14px;
   border: 1px solid #e8f4f0;
-  border-radius: 16px;
+  border-radius: 8px;
   transition: box-shadow 0.2s;
 }
 .goods-card:hover {
   box-shadow: 0 8px 28px #256d530a;
 }
 .goods-cover {
-  width: 94px;
-  height: 110px;
+  width: 58px;
+  height: 72px;
   border-radius: 10px;
   flex-shrink: 0;
 }
@@ -363,14 +363,14 @@ watch(
   gap: 12px;
 }
 .goods-title h3 {
-  font-size: 17px;
+  font-size: 15px;
   margin: 0;
   font-weight: 600;
 }
 .goods-info p {
   color: #84a599;
   font-size: 12px;
-  margin: 12px 0 16px;
+  margin: 6px 0 8px;
 }
 .goods-meta {
   display: flex;
@@ -380,7 +380,7 @@ watch(
   color: #81a698;
 }
 .goods-meta strong {
-  font-size: 22px;
+  font-size: 18px;
   color: var(--el-color-primary);
   font-weight: 600;
 }
@@ -428,8 +428,8 @@ watch(
   gap: 24px;
   font-size: 12px;
   color: #8caa9f;
-  margin: 0 0 22px;
-  padding: 16px 20px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
   background: #f7fdfb;
   border: 1px solid #eaf7f2;
   border-radius: 10px;
