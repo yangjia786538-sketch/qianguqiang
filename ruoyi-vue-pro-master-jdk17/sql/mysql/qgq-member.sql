@@ -1,0 +1,35 @@
+-- Minimal member account storage required by ticket WeChat login.
+-- Aligned with MemberUserDO; mobile is nullable for WeChat identities without a bound phone.
+SET NAMES utf8mb4;
+CREATE TABLE IF NOT EXISTS `member_user` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `nickname` varchar(64) NOT NULL DEFAULT '',
+  `introduction` varchar(500) DEFAULT NULL,
+  `name` varchar(64) DEFAULT NULL,
+  `sex` tinyint DEFAULT NULL,
+  `birthday` datetime DEFAULT NULL,
+  `area_id` int DEFAULT NULL,
+  `mark` varchar(255) DEFAULT NULL,
+  `point` int NOT NULL DEFAULT 0,
+  `avatar` varchar(1024) NOT NULL DEFAULT '',
+  `status` tinyint NOT NULL DEFAULT 0,
+  `mobile` varchar(32) DEFAULT NULL,
+  `email` varchar(100) DEFAULT NULL,
+  `password` varchar(100) NOT NULL DEFAULT '',
+  `register_ip` varchar(50) DEFAULT '',
+  `register_terminal` tinyint DEFAULT NULL,
+  `login_ip` varchar(50) DEFAULT '',
+  `login_date` datetime DEFAULT NULL,
+  `tag_ids` varchar(255) DEFAULT NULL,
+  `level_id` bigint DEFAULT NULL,
+  `experience` int NOT NULL DEFAULT 0,
+  `group_id` bigint DEFAULT NULL,
+  `creator` varchar(64) DEFAULT '',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updater` varchar(64) DEFAULT '',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted` bit(1) NOT NULL DEFAULT b'0',
+  `tenant_id` bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_member_tenant_mobile` (`tenant_id`,`mobile`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

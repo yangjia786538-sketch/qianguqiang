@@ -1,0 +1,73 @@
+@use './var.css';
+@use './FormCreate/index.scss';
+@use 'element-plus/theme-chalk/dark/css-vars.css';
+
+// 解决抽屉弹出时，body宽度变化的问题
+.el-popup-parent--hidden {
+  width: 100% !important;
+}
+
+/* nprogress 适配 element-plus 的主题色 */
+#nprogress {
+  & .bar {
+    background-color: var(--el-color-primary) !important;
+  }
+
+  & .peg {
+    box-shadow:
+      0 0 10px var(--el-color-primary),
+      0 0 5px var(--el-color-primary) !important;
+  }
+}
+
+/* Shared ticket operations: predictable density and aligned controls. */
+.ticket-workbench {
+  font-variant-numeric: tabular-nums;
+  --el-border-radius-base: 7px;
+  --el-table-header-bg-color: var(--el-fill-color-light);
+  --el-table-row-hover-bg-color: var(--el-color-primary-light-9);
+}
+.ticket-workbench .el-table th.el-table__cell {
+  height: 46px;
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+}
+.ticket-workbench .el-table td.el-table__cell {
+  padding: 14px 0;
+}
+.ticket-workbench .el-table .cell {
+  line-height: 1.6;
+}
+.ticket-workbench .el-input__wrapper,
+.ticket-workbench .el-select__wrapper {
+  min-height: 36px;
+}
+.ticket-workbench .el-form-item {
+  margin-bottom: 22px;
+}
+.ticket-workbench .el-form-item__label {
+  line-height: 1.6;
+  padding-bottom: 8px;
+}
+.ticket-workbench .goods-filters {
+  padding: 16px 0;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.ticket-workbench .goods-card {
+  border-color: var(--el-border-color-light);
+  box-shadow: none;
+}
+.ticket-workbench .goods-card:hover {
+  border-color: var(--el-color-primary-light-5);
+}
+.ticket-workbench .pager {
+  flex-wrap: wrap;
+  row-gap: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticket-workbench *,
+  .ticket-navigation * {
+    transition: none !important;
+  }
+}

@@ -1,0 +1,10 @@
+unpackage/*
+node_modules/*
+.idea/*
+deploy.sh
+.hbuilderx/
+.vscode/
+**/.DS_Store
+*.keystore
+
+.env.local

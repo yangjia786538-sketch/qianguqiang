@@ -1,0 +1,227 @@
+import request from '@/config/axios'
+
+export interface GoodsDimension {
+  name: string
+  values: string[]
+}
+export interface GoodsVariant {
+  id?: number
+  values: string[]
+  price: number
+  stock: number
+  enabled: boolean
+  unit: string
+  adultCount: number
+  discountCount: number
+  eligibility: string
+}
+export interface Goods {
+  id?: number
+  channelId: number
+  name: string
+  coverUrl: string
+  description: string
+  dimensions: GoodsDimension[]
+  variants: GoodsVariant[]
+  enabled: boolean
+}
+export interface GoodsSave extends Goods {
+  startDate: string
+  endDate: string
+  cutoffMinutes: number
+  applySchedule: boolean
+  overwrite: boolean
+}
+export const getGoods = (channelId: number) =>
+  request.get<Goods[]>({ url: '/ticket/goods/list', params: { channelId } })
+export const saveGoods = (data: GoodsSave) =>
+  request.post<number>({ url: '/ticket/goods/save', data, inlineBusinessError: true })
+
+export interface Channel {
+  id?: number
+  name: string
+  appid: string
+  secretEnv?: string
+  payAppKey?: string
+  bannerUrl: string
+  themeColor: string
+  enabled: boolean
+}
+export interface Product {
+  id?: number
+  channelId: number
+  name: string
+  coverUrl: string
+  description: string
+  sessionLabel: string
+  price: number
+  stock: number
+  held?: number
+  sold?: number
+  scheduled?: boolean
+  areaName?: string
+  unit?: string
+  adultCount?: number
+  discountCount?: number
+  eligibility?: string
+  experience?: string
+  enabled: boolean
+}
+export interface Support {
+  id?: number
+  channelId: number
+  name: string
+  kind: 'PHONE' | 'WECHAT_QR' | 'NATIVE'
+  value: string
+  sortOrder: number
+  enabled: boolean
+}
+export interface Schedule {
+  id: number
+  productId: number
+  performanceDate: string
+  sessionTime: string
+  price: number
+  stock: number
+  held: number
+  sold: number
+  available: number
+  saleEndAt: string
+  enabled: boolean
+}
+export interface ScheduleBatch {
+  channelId: number
+  productId: number
+  startDate: string
+  endDate: string
+  times: string[]
+  weekdays: number[]
+  price: number
+  stock: number
+  cutoffMinutes: number
+  enabled: boolean
+  overwrite: boolean
+}
+export const getSchedules = (channelId: number, productId: number, month: string) =>
+  request.get<Schedule[]>({ url: '/ticket/schedule/list', params: { channelId, productId, month } })
+export const saveSchedules = (data: ScheduleBatch) =>
+  request.post<{ created: number; updated: number; skipped: number }>({
+    url: '/ticket/schedule/batch',
+    data,
+    inlineBusinessError: true
+  })
+export interface TicketOrder {
+  guestNameMasked?: string
+  guestMobileMasked?: string
+  guestIdMasked?: string
+
+  refundStatus?: string
+  refundId?: string
+  refundAmount?: number
+
+  id: string
+  channelId: number
+  productName: string
+  sessionLabel: string
+  quantity: number
+  amount: number
+  status: 'WAITING' | 'PAID' | 'CLOSED' | 'REFUNDED'
+  pickupType: 'PHONE' | 'ID'
+  pickupSuffix: string
+  pickedUp: boolean
+  createdAt: string | number
+  simulatedPayment?: boolean
+  scheduleId?: number
+  performanceDate?: string
+  sessionTime?: string
+  unit?: string
+}
+export const getPaymentMode = () =>
+  request.get<{ simulated: boolean }>({ url: '/ticket/payment-mode' })
+export const getChannels = () => request.get<Channel[]>({ url: '/ticket/channel/list' })
+export const saveChannel = (data: Channel) =>
+  request.post<number>({ url: '/ticket/channel/save', data, inlineBusinessError: true })
+export const getProducts = (channelId: number) =>
+  request.get<Product[]>({ url: '/ticket/product/list', params: { channelId } })
+export const saveProduct = (data: Product) =>
+  request.post<number>({ url: '/ticket/product/save', data, inlineBusinessError: true })
+export const getSupports = (channelId: number) =>
+  request.get<Support[]>({ url: '/ticket/support/list', params: { channelId } })
+export const saveSupport = (data: Support) =>
+  request.post<number>({ url: '/ticket/support/save', data, inlineBusinessError: true })
+export const getOrders = (params: {
+  channelId?: number
+  suffix?: string
+  pickupType?: string
+  page: number
+}) => request.get<TicketOrder[]>({ url: '/ticket/order/list', params })
+export const pickup = (id: string) =>
+  request.post<boolean>({ url: '/ticket/order/pickup', params: { id } })
+
+export const getWechatCredentialStatus = (channelId: number) =>
+  request.get<{ configured: boolean; source: string }>({
+    url: '/ticket/channel/wechat',
+    params: { channelId }
+  })
+export const saveWechatCredential = (channelId: number, appSecret: string) =>
+  request.post({
+    url: '/ticket/channel/wechat/save',
+    data: { channelId, appSecret },
+    inlineBusinessError: true
+  })
+
+export interface RefundRule {
+  channelId: number
+  productId: number
+  enabled: boolean
+  beforeMinutes: number
+  feeBps: number
+  note: string
+  productName?: string
+}
+export interface TicketRefund {
+  guestNameMasked?: string
+  guestMobileMasked?: string
+  guestIdMasked?: string
+  id: string
+  channelId: number
+  channelName: string
+  appid: string
+  orderId: string
+  productName: string
+  sessionLabel: string
+  paidAmount: number
+  amount: number
+  fee: number
+  reason: string
+  status: string
+  reviewNote: string
+  errorMessage: string
+  simulatedPayment: boolean
+  createdAt: string
+  completedAt?: string
+}
+export const getRefunds = (params: { channelId?: number; status?: string; page: number }) =>
+  request.get<TicketRefund[]>({ url: '/ticket/refund/list', params })
+export const getRefundRules = (channelId: number) =>
+  request.get<RefundRule[]>({ url: '/ticket/refund/rules', params: { channelId } })
+export const getRefundProducts = (channelId: number) =>
+  request.get<{ id: number; name: string; sessionLabel: string }[]>({
+    url: '/ticket/refund/products',
+    params: { channelId }
+  })
+export const saveRefundRule = (data: RefundRule) =>
+  request.post({ url: '/ticket/refund/rule/save', data, inlineBusinessError: true })
+export const reviewRefund = (data: { id: string; approve: boolean; note: string }) =>
+  request.post({ url: '/ticket/refund/review', data, inlineBusinessError: true })
+export const retryRefund = (id: string) =>
+  request.post({ url: '/ticket/refund/retry', params: { id }, inlineBusinessError: true })
+export const getRefundLogs = (id: string) =>
+  request.get<Record<string, any>[]>({ url: '/ticket/refund/logs', params: { id } })
+
+export const revealOrderVisitor = (data: { id: string; purpose: string }) =>
+  request.post<{ name: string; mobile: string; idCard: string }>({
+    url: '/ticket/order/visitor',
+    data,
+    inlineBusinessError: true
+  })

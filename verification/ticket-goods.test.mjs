@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import vm from 'node:vm';
+import test from 'node:test';
+const require=createRequire(new URL('../yudao-ui-admin-vue3-master/package.json',import.meta.url));
+const ts=require('typescript');
+const source=readFileSync(new URL('../yudao-ui-admin-vue3-master/src/views/ticket/goods-specs.ts',import.meta.url),'utf8');
+const exports={};vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports});
+const dims=[{name:'演出场次',values:['13:00','15:00']},{name:'区域位置',values:['贵宾席','尊宾席']},{name:'门票类别',values:['成人票','儿童票']}];
+test('three dimensions produce eight unique combinations',()=>{const rows=exports.buildCombinations(dims);assert.equal(rows.length,8);assert.equal(new Set(rows.map(JSON.stringify)).size,8)});
+test('adding or reordering values preserves prices, identities and disabled state',()=>{const rows=exports.reconcileVariants(dims,[]);rows[0].yuan=188;rows[0].id=42;rows[0].enabled=false;const next=exports.reconcileVariants([{...dims[0],values:['17:00','15:00','13:00']},...dims.slice(1)],rows);assert.equal(next.length,12);assert.equal(next.find(r=>r.id===42).yuan,188);assert.equal(next.find(r=>r.id===42).enabled,false)});
+test('incomplete and oversized dimensions never create partial combinations',()=>{assert.equal(exports.buildCombinations([{name:'场次',values:[]}]).length,0);assert.equal(exports.buildCombinations(Array.from({length:4},()=>({name:'x',values:Array.from({length:5},(_,i)=>String(i))}))).length,0)});

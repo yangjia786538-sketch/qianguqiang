@@ -1,0 +1,21 @@
+{
+  "name": "千古情购票",
+  "appid": "",
+  "description": "购票与现场取票",
+  "versionName": "0.1.0",
+  "versionCode": "1",
+  "transformPx": false,
+  "mp-weixin": {
+    "appid": "wx875e001ba10831c8",
+    "setting": {
+      "urlCheck": true,
+      "es6": true,
+      "minified": true
+    },
+    "usingComponents": true
+  },
+  "h5": {
+    "title": "千古情购票"
+  },
+  "vueVersion": "3"
+}

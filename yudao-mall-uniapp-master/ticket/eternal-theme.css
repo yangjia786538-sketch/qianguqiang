@@ -1,0 +1,35 @@
+/* Chang'an: cinnabar, antique gold and warm paper. Shared by the complete ticket journey. */
+page {
+  --qgq-ink: #38251f;
+  --qgq-red: #7c2827;
+  --qgq-gold: #b68b48;
+  --qgq-paper: #f8f2e8;
+  --qgq-line: #e8d9c3;
+  --qgq-serif: 'Songti SC','STSong','SimSun',serif;
+}
+.page.page, .detail-page.detail-page, .confirm-page.confirm-page { background:#f8f2e8; color:#38251f; }
+.page .card, .detail-page .selection-card, .detail-page .notice-card, .confirm-page .form-card { background:#fffcf7; border:1rpx solid #e8d9c3; box-shadow:0 6rpx 22rpx #62322206; }
+.page .section-title, .page .page-heading, .detail-page .block-heading > text:first-child, .detail-page .product-title, .confirm-page .section-title { font-family:var(--qgq-serif); letter-spacing:2rpx; }
+.page .primary, .page .book-button, .detail-page .reserve-button, .confirm-page .submit-button, .confirm-page .pay-button, .login-page .authorize-button { background:linear-gradient(110deg,#8c3530,#642024); color:#fff0d3; box-shadow:inset 0 1rpx 0 #d7a66a66; }
+.page .primary[disabled], .detail-page .reserve-button[disabled], .confirm-page .submit-button[disabled] { opacity:.5; box-shadow:none; }
+.page .cover-fallback, .detail-page .image-fallback { background:radial-gradient(ellipse at 70% 0%,#a5583c,transparent 70%),linear-gradient(135deg,#742a29,#34131b); color:#f6dba0; }
+.page .cover-fallback text:last-child { color:#dcba7d; }
+.detail-page .product-card { background:#fffcf7; border:1rpx solid #e8d9c3; }
+.detail-page .block-heading > text:first-child { padding-left:16rpx; border-left:5rpx solid #9c733f; }
+.detail-page .date-option.active, .detail-page .session-option.active, .detail-page .ticket-option.active, .detail-page .calendar-day.active { border-color:#93413a; background:#fbefe4; color:#7c2827; }
+.detail-page .date-option.active .date-price, .detail-page .ticket-price { color:#8b302c; }
+.detail-page .selected-tick { background:#7c2827; color:#fff0d3; }
+.detail-page .booking-bar { background:#fffcf8; border-top:1rpx solid #e2ceb0; box-shadow:0 -8rpx 26rpx #55222208; }
+.detail-page .calendar-sheet { background:#fffcf7; }
+.detail-page .sheet-title, .detail-page .month-control { font-family:var(--qgq-serif); }
+.confirm-page .checkout-bar, .confirm-page .bottom-bar { background:#fffcf7; border-top:1rpx solid #e2ceb0; }
+.support-page .support-hero { background:radial-gradient(ellipse at 100% 0%,#a66d3d50,transparent 65%),linear-gradient(125deg,#46191b,#7c2827); }
+.support-page .support-title { font-family:var(--qgq-serif); letter-spacing:3rpx; }
+.support-page .support-hero { border:1rpx solid #c39a5b66; }
+.login-page.login-page { background:radial-gradient(ellipse at 50% 0%,#e9d5af,#f8f2e8 65%); }
+.login-page .login-card { border:1rpx solid #dfc8a4; background:#fffcf7; box-shadow:0 20rpx 70rpx #672b2410; }
+.login-page .login-title { color:#602622; font-family:var(--qgq-serif); letter-spacing:3rpx; }
+.ticket-nav.ticket-nav { background:#fffcf8f5; border-color:#e2ceb0; box-shadow:0 -6rpx 28rpx #5e242409; }
+.ticket-nav .selected { color:#7c2827; }
+.ticket-nav .selected .nav-icon { background:linear-gradient(135deg,#f1dfc1,#faf1df); box-shadow:inset 0 0 0 1rpx #e1c99d; }
+/* WXSS does not accept universal selectors; motion preferences are handled by explicit homepage classes. */

@@ -1,0 +1,134 @@
+{
+  "pages": [
+    {
+      "path": "pages/ticket/home",
+      "style": {
+        "navigationBarTitleText": "千古情",
+        "navigationBarTextStyle": "white",
+        "navigationBarBackgroundColor": "#f8f2e8",
+        "enablePullDownRefresh": false,
+        "navigationStyle": "custom",
+        "disableScroll": true,
+        "backgroundColor": "#35090e"
+      }
+    },
+    {
+      "path": "pages/ticket/tickets",
+      "style": {
+        "navigationBarTitleText": "门票预订",
+        "enablePullDownRefresh": true,
+        "navigationBarBackgroundColor": "#f8f2e8",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/ticket/support",
+      "style": {
+        "navigationBarTitleText": "专属客服",
+        "enablePullDownRefresh": true,
+        "navigationBarBackgroundColor": "#f8f2e8",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/ticket/mine",
+      "style": {
+        "navigationBarTitleText": "我的",
+        "navigationBarTextStyle": "black",
+        "navigationBarBackgroundColor": "#f8f5ef",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/ticket/login",
+      "style": {
+        "navigationBarTitleText": "登录账户",
+        "navigationBarTextStyle": "black",
+        "navigationBarBackgroundColor": "#f8f2e8",
+        "enablePullDownRefresh": false
+      }
+    },
+    {
+      "path": "pages/ticket/buy",
+      "style": {
+        "navigationBarTitleText": "门票预订",
+        "enablePullDownRefresh": false,
+        "navigationBarBackgroundColor": "#f8f4ee",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/ticket/orders",
+      "style": {
+        "navigationBarTitleText": "我的订单",
+        "enablePullDownRefresh": true,
+        "navigationBarBackgroundColor": "#f8f2e8",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/ticket/order",
+      "style": {
+        "navigationBarTitleText": "订单与取票",
+        "enablePullDownRefresh": false,
+        "navigationBarBackgroundColor": "#f8f2e8",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/ticket/guide",
+      "style": {
+        "navigationBarTitleText": "出行指南",
+        "enablePullDownRefresh": false,
+        "navigationBarBackgroundColor": "#f8f2e8",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/ticket/confirm",
+      "style": {
+        "navigationBarTitleText": "确认订单",
+        "navigationBarBackgroundColor": "#f8f2e8",
+        "navigationBarTextStyle": "black"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "千古情",
+    "navigationBarBackgroundColor": "#f8f2e8",
+    "backgroundColor": "#f8f2e8"
+  },
+  "tabBar": {
+    "color": "#aa9b88",
+    "selectedColor": "#873b32",
+    "borderStyle": "white",
+    "backgroundColor": "#fffcf8",
+    "list": [
+      {
+        "pagePath": "pages/ticket/home",
+        "text": "首页",
+        "iconPath": "static/ticket/icons/nav-home.png",
+        "selectedIconPath": "static/ticket/icons/nav-home-active.png"
+      },
+      {
+        "pagePath": "pages/ticket/tickets",
+        "text": "购票",
+        "iconPath": "static/ticket/icons/nav-ticket.png",
+        "selectedIconPath": "static/ticket/icons/nav-ticket-active.png"
+      },
+      {
+        "pagePath": "pages/ticket/support",
+        "text": "客服",
+        "iconPath": "static/ticket/icons/nav-support.png",
+        "selectedIconPath": "static/ticket/icons/nav-support-active.png"
+      },
+      {
+        "pagePath": "pages/ticket/mine",
+        "text": "我的",
+        "iconPath": "static/ticket/icons/nav-mine.png",
+        "selectedIconPath": "static/ticket/icons/nav-mine-active.png"
+      }
+    ]
+  }
+}

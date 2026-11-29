@@ -1,0 +1,16 @@
+# Use together with a local environment profile: --spring.profiles.active=local,ticket
+# Configure DB and Redis in the local profile/environment, not in this repository.
+qgq:
+  ticket:
+    tenant-id: ${QGQ_TENANT_ID:1}
+    merchant-id: ${QGQ_MCH_ID:}
+    simulated-payment: ${QGQ_SIMULATED_PAYMENT:false}
+    sync-delay-ms: 30000
+
+yudao:
+  pay:
+    wechat-only: true
+  security:
+    mock-enable: false
+  api-encrypt:
+    enable: false

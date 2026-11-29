@@ -1,0 +1,1 @@
+{"extends":"./tsconfig.json","include":["types/**/*.d.ts","src/types/**/*.d.ts","src/views/ticket/index.vue","src/layout/components/Menu/src/TicketNavigation.vue","src/layout/components/Menu/src/Menu.vue","src/views/ticket/TicketGoodsEditor.vue","src/views/ticket/TicketGoodsManager.vue","src/views/ticket/TicketCalendarOverview.vue"],"exclude":["node_modules","dist"]}

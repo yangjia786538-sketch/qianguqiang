@@ -1,0 +1,25 @@
+# Dedicated development containers from script/qgq-local/compose.yaml.
+qgq:
+  ticket:
+    simulated-payment: ${QGQ_SIMULATED_PAYMENT:true}
+server:
+  address: 127.0.0.1
+  port: 48080
+spring:
+  datasource:
+    dynamic:
+      datasource:
+        master:
+          url: jdbc:mysql://127.0.0.1:${QGQ_MYSQL_PORT:13316}/qgq_ticket_dev?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true
+          username: qgqdev
+          password: "${QGQ_UPLOAD_SETTING_3:}"
+        slave:
+          url: jdbc:mysql://127.0.0.1:${QGQ_MYSQL_PORT:13316}/qgq_ticket_dev?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true
+          username: qgqdev
+          password: "${QGQ_UPLOAD_SETTING_4:}"
+  data:
+    redis:
+      host: 127.0.0.1
+      port: ${QGQ_REDIS_PORT:16389}
+      password: qgq_local_redis
+      database: 0

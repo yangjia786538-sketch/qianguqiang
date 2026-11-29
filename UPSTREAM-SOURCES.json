@@ -1,0 +1,23 @@
+[
+  {
+    "repository": "https://github.com/YunaiV/ruoyi-vue-pro",
+    "branch": "master-jdk17",
+    "upstreamCommit": "cb666b8b7e81f75ce43f13aa8800bff0fc8e7833",
+    "download": "https://github.com/YunaiV/ruoyi-vue-pro/archive/refs/heads/master-jdk17.zip",
+    "sha256": "5bd099eef587422d68f930259a2cd2eb0fb4792a8944c82ac9eaaa95b666576e"
+  },
+  {
+    "repository": "https://github.com/yudaocode/yudao-ui-admin-vue3",
+    "branch": "master",
+    "upstreamCommit": "af5d4870b70ef69133254769554ff6a929ee0ccf",
+    "download": "https://github.com/yudaocode/yudao-ui-admin-vue3/archive/refs/heads/master.zip",
+    "sha256": "9c95515a3be23335749e10152e1355966bdbf268682450e312f0e76547a724ca"
+  },
+  {
+    "repository": "https://github.com/yudaocode/yudao-mall-uniapp",
+    "branch": "master",
+    "upstreamCommit": "90a97f5debfc4b592c64ab6bc196f633e8a461da",
+    "download": "https://github.com/yudaocode/yudao-mall-uniapp/archive/refs/heads/master.zip",
+    "sha256": "20b5ced288a699ca8b541d3a3a999b7e257bd0c0ba7d71ca40a4198af02edb7b"
+  }
+]

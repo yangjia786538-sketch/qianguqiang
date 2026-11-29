@@ -1,0 +1,33 @@
+# Local settings, credentials, dependencies and generated output
+**/.local/
+**/.env.local
+**/.env.*.local
+**/project.private.config.json
+**/node_modules/
+**/target/
+**/dist/
+**/unpackage/
+**/.idea/
+**/.vscode/
+*.log
+*.clixml
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.pem
+*.key
+*.hprof
+
+# Workspace runtime and local verification artifacts
+/local-run/
+/.maven-cache/
+/output/
+/verification/mp-weixin/
+/verification/h5-*/
+/verification/mini-automation/
+/verification/*.png
+/verification/*.jpg
+/verification/*.gif
+/verification/*.mp4
+/verification/*.webp

@@ -1,0 +1,37 @@
+name: qgq-ticket-local
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: "${QGQ_UPLOAD_SETTING_1:}"
+      MYSQL_DATABASE: qgq_ticket_dev
+      MYSQL_USER: qgqdev
+      MYSQL_PASSWORD: "${QGQ_UPLOAD_SETTING_2:}"
+    ports:
+      - '127.0.0.1:${QGQ_MYSQL_PORT:-13316}:3306'
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ../../sql/mysql/ruoyi-vue-pro.sql:/docker-entrypoint-initdb.d/00-base.sql:ro
+      - ../../sql/mysql/qgq-pay.sql:/docker-entrypoint-initdb.d/05-pay.sql:ro
+      - ../../sql/mysql/qgq-member.sql:/docker-entrypoint-initdb.d/06-member.sql:ro
+      - ../../sql/mysql/qgq-ticket.sql:/docker-entrypoint-initdb.d/10-ticket.sql:ro
+      - ../../sql/mysql/qgq-ticket-menu.sql:/docker-entrypoint-initdb.d/20-menu.sql:ro
+      - ../../sql/mysql/qgq-ticket-staff.sql:/docker-entrypoint-initdb.d/25-staff.sql:ro
+      - ../../sql/mysql/quartz.sql:/docker-entrypoint-initdb.d/30-quartz.sql:ro
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-uqgqdev', '-pqgq_local_dev']
+      interval: 5s
+      timeout: 5s
+      retries: 40
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--requirepass', 'qgq_local_redis']
+    ports:
+      - '127.0.0.1:${QGQ_REDIS_PORT:-16389}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', '-a', 'qgq_local_redis', '--no-auth-warning', 'ping']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  mysql-data:

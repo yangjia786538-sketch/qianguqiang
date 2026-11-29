@@ -1,0 +1,74 @@
+package cn.iocoder.yudao.module.ticket.controller.admin;
+
+import cn.iocoder.yudao.framework.common.pojo.CommonResult;
+import cn.iocoder.yudao.framework.apilog.core.annotation.ApiAccessLog;
+import cn.iocoder.yudao.module.ticket.service.*;
+import cn.iocoder.yudao.module.pay.api.notify.dto.PayOrderNotifyReqDTO;
+import jakarta.annotation.security.PermitAll;
+import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
+import static cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils.getLoginUserId;
+
+@RestController
+@ApiAccessLog(requestEnable=false,responseEnable=false)
+@RequestMapping("/ticket")
+public class AdminTicketController {
+    private final TicketCatalogService catalog;
+    private final TicketOrderService orders;
+    public AdminTicketController(TicketCatalogService catalog, TicketOrderService orders) { this.catalog=catalog; this.orders=orders; }
+    @org.springframework.beans.factory.annotation.Autowired private TicketWechatCredentialService credentials;
+    public record WechatSecret(Long channelId,String appSecret) {
+        @Override public String toString() { return "WechatSecret[redacted]"; }
+    }
+    @GetMapping("/channel/wechat") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
+    public CommonResult<?> wechatStatus(@RequestParam long channelId) { return success(credentials.status(channelId)); }
+    @PostMapping("/channel/wechat/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
+    public CommonResult<?> saveWechat(@RequestBody WechatSecret req) {
+        TicketStore.require(req.channelId()!=null,"请选择小程序"); credentials.save(req.channelId(),req.appSecret()); return success(true);
+    }
+    @GetMapping("/payment-mode") @PreAuthorize("@ss.hasAnyPermissions('ticket:config:query','ticket:order:query')")
+    public CommonResult<?> paymentMode() { return success(catalog.paymentMode()); }
+    @GetMapping("/channel/list") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
+    public CommonResult<?> channels() { return success(catalog.channels()); }
+    @PostMapping("/channel/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
+    public CommonResult<?> saveChannel(@Valid @RequestBody TicketRequests.Channel req) { return success(catalog.saveChannel(req)); }
+    @org.springframework.beans.factory.annotation.Autowired private TicketHomeService home;
+    @GetMapping("/home/get") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
+    public CommonResult<?> home(@RequestParam long channelId){return success(home.get(channelId));}
+    @PostMapping("/home/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
+    public CommonResult<?> saveHome(@Valid @RequestBody TicketHomeService.Save req){return success(home.save(req));}
+    @PostMapping("/home/publish") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
+    public CommonResult<?> publishHome(@Valid @RequestBody TicketHomeService.Publish req){return success(home.publish(req));}
+    @org.springframework.beans.factory.annotation.Autowired private TicketGoodsService goods;
+    @GetMapping("/goods/list") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
+    public CommonResult<?> goods(@RequestParam long channelId) { return success(goods.list(channelId)); }
+    @PostMapping("/goods/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
+    public CommonResult<?> saveGoods(@Valid @RequestBody TicketGoodsService.Save req) { return success(goods.save(req)); }
+    @GetMapping("/product/list") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
+    public CommonResult<?> products(@RequestParam long channelId) { return success(catalog.products(channelId)); }
+    @PostMapping("/product/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
+    public CommonResult<?> saveProduct(@Valid @RequestBody TicketRequests.Product req) { return success(catalog.saveProduct(req)); }
+    @org.springframework.beans.factory.annotation.Autowired private TicketScheduleService schedules;
+    @GetMapping("/schedule/list") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
+    public CommonResult<?> schedules(@RequestParam long channelId,@RequestParam long productId,@RequestParam String month) {
+        return success(schedules.adminList(channelId,productId,month));
+    }
+    @PostMapping("/schedule/batch") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
+    public CommonResult<?> saveSchedules(@Valid @RequestBody TicketRequests.ScheduleBatch req) { return success(schedules.saveBatch(req)); }
+    @GetMapping("/support/list") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
+    public CommonResult<?> supports(@RequestParam long channelId) { return success(catalog.supports(channelId)); }
+    @PostMapping("/support/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
+    public CommonResult<?> saveSupport(@Valid @RequestBody TicketRequests.Support req) { return success(catalog.saveSupport(req)); }
+    @GetMapping("/order/list") @PreAuthorize("@ss.hasPermission('ticket:order:query')")
+    public CommonResult<?> orders(@RequestParam(required=false) Long channelId,@RequestParam(required=false) String suffix,
+            @RequestParam(required=false) String pickupType,@RequestParam(defaultValue="1") int page) { return success(orders.adminOrders(channelId,suffix,pickupType,page)); }
+    @PostMapping("/order/pickup") @PreAuthorize("@ss.hasPermission('ticket:order:pickup')")
+    public CommonResult<?> pickup(@RequestParam String id) { orders.pickup(id,getLoginUserId()); return success(true); }
+    @PostMapping("/notify-paid") @PermitAll
+    public CommonResult<?> notifyPaid(@Valid @RequestBody PayOrderNotifyReqDTO req) {
+        TicketStore.require(req.getPayOrderId()!=null && req.getMerchantOrderId()!=null,"通知参数不完整");
+        orders.sync(req.getMerchantOrderId(),req.getPayOrderId()); return success(true);
+    }
+}
