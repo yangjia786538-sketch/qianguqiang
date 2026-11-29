@@ -6,6 +6,7 @@
 **/.env.local
 **/.env.*.local
 deploy/cloud/.env
+deploy/cloud/credentials.txt
 deploy/cloud/init
 local-run
 verification
