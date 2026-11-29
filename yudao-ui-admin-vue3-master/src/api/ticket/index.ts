@@ -252,3 +252,40 @@ export const revealOrderVisitor = (data: { id: string; purpose: string }) =>
     data,
     inlineBusinessError: true
   })
+
+export interface TicketUser {
+  id: number
+  channelId: number
+  channelName: string
+  nickname: string
+  mobile: string
+  registeredAt: string | number
+  orderCount: number
+  paidAmount: number
+  status: number
+}
+export type TicketUserOrder = Pick<
+  TicketOrder,
+  | 'id'
+  | 'productName'
+  | 'sessionLabel'
+  | 'quantity'
+  | 'amount'
+  | 'status'
+  | 'pickedUp'
+  | 'createdAt'
+  | 'simulatedPayment'
+  | 'refundStatus'
+  | 'refundAmount'
+>
+export const getTicketUsers = (params: {
+  channelId?: number
+  keyword?: string
+  page: number
+  pageSize: number
+}) => request.get<{ list: TicketUser[]; total: number }>({ url: '/ticket/user/list', params })
+export const getTicketUserOrders = (channelId: number, userId: number, page: number) =>
+  request.get<{ list: TicketUserOrder[]; total: number }>({
+    url: '/ticket/user/orders',
+    params: { channelId, userId, page }
+  })

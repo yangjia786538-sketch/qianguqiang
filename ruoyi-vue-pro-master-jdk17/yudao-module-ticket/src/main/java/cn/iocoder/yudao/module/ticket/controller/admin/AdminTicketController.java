@@ -66,6 +66,11 @@ public class AdminTicketController {
     public CommonResult<?> supports(@RequestParam("channelId") long channelId) { return success(catalog.supports(channelId)); }
     @PostMapping("/support/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
     public CommonResult<?> saveSupport(@Valid @RequestBody TicketRequests.Support req) { return success(catalog.saveSupport(req)); }
+    @org.springframework.beans.factory.annotation.Autowired private TicketUserService users;
+    @GetMapping("/user/list") @PreAuthorize("@ss.hasPermission('ticket:order:query')")
+    public CommonResult<?> users(@RequestParam(value="channelId",required=false) Long channelId,@RequestParam(value="keyword",required=false) String keyword,@RequestParam(value="page",defaultValue="1") int page,@RequestParam(value="pageSize",defaultValue="20") int pageSize) { return success(users.list(channelId,keyword,page,pageSize)); }
+    @GetMapping("/user/orders") @PreAuthorize("@ss.hasPermission('ticket:order:query')")
+    public CommonResult<?> userOrders(@RequestParam("channelId") long channelId,@RequestParam("userId") long userId,@RequestParam(value="page",defaultValue="1") int page) { return success(users.orders(channelId,userId,page)); }
     @GetMapping("/order/list") @PreAuthorize("@ss.hasPermission('ticket:order:query')")
     public CommonResult<?> orders(@RequestParam(value="channelId",required=false) Long channelId,@RequestParam(value="suffix",required=false) String suffix,
             @RequestParam(value="pickupType",required=false) String pickupType,@RequestParam(value="page",defaultValue="1") int page) { return success(orders.adminOrders(channelId,suffix,pickupType,page)); }

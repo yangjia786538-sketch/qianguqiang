@@ -83,6 +83,7 @@ const items = computed(() =>
       icon: Calendar,
       permission: 'ticket:config:query'
     },
+    { key: 'users' as const, label: '用户管理', icon: List, permission: 'ticket:order:query' },
     { key: 'orders' as const, label: '订单管理', icon: List, permission: 'ticket:order:query' },
     { key: 'refunds' as const, label: '退款管理', icon: List, permission: 'ticket:refund:query' },
     {

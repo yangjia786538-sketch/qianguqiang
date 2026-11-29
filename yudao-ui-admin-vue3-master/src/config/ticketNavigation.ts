@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 export type TicketSection =
-  'channels' | 'home' | 'products' | 'calendar' | 'orders' | 'refunds' | 'supports'
+  'channels' | 'home' | 'products' | 'calendar' | 'orders' | 'refunds' | 'supports' | 'users'
 export const ticketSection = ref<TicketSection>('channels')
 export const ticketSections = new Set<string>([
   'channels',
@@ -9,6 +9,7 @@ export const ticketSections = new Set<string>([
   'calendar',
   'orders',
   'refunds',
+  'users',
   'supports'
 ])
 let handler: ((section: string) => Promise<void>) | undefined

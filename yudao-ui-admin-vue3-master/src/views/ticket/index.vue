@@ -36,7 +36,7 @@
         ><span>待启用 {{ channels.filter((c) => !c.enabled).length }}</span></div
       >
       <div class="header-actions"
-        ><el-button @click="showAllOrders">全部订单</el-button
+        ><el-button v-hasPermi="['ticket:order:query']" @click="showAllUsers">用户管理</el-button><el-button @click="showAllOrders">全部订单</el-button
         ><el-button
           v-hasPermi="['ticket:config:update']"
           type="primary"
@@ -54,7 +54,7 @@
         <span>{{ tab === 'orders' ? '订单来源' : '当前小程序' }}</span>
         <el-select
           :model-value="channelId"
-          :clearable="tab === 'orders' || tab === 'refunds'"
+          :clearable="tab === 'orders' || tab === 'refunds' || tab === 'users'"
           placeholder="选择要管理的小程序"
           filterable
           :loading="channelsLoading"
@@ -62,7 +62,7 @@
           style="width: 260px"
           @change="
             (id) =>
-              id ? manageChannel(id, tab) : tab === 'refunds' ? showAllRefunds() : showAllOrders()
+              id ? manageChannel(id, tab) : tab === 'refunds' ? showAllRefunds() : tab === 'users' ? showAllUsers() : showAllOrders()
           "
         >
           <el-option v-for="c in channels" :key="c.id" :label="c.name" :value="c.id!" />
@@ -73,7 +73,7 @@
           effect="light"
           >{{ selectedChannel.enabled ? '已启用' : '待启用' }}</el-tag
         >
-        <span v-else-if="tab === 'orders' || tab === 'refunds'">全部小程序</span
+        <span v-else-if="tab === 'orders' || tab === 'refunds' || tab === 'users'">全部小程序</span
         ><el-button
           v-if="selectedChannel"
           v-hasPermi="['ticket:config:update']"
@@ -288,6 +288,7 @@
             </el-table></template
           >
         </el-tab-pane>
+        <el-tab-pane v-if="!isOverview && checkPermi(['ticket:order:query'])" label="用户管理" name="users"><TicketUserPanel v-if="tab === 'users'" :channel-id="channelId" /></el-tab-pane>
         <el-tab-pane v-if="!isOverview" label="订单与取票" name="orders">
           <div class="section-heading"
             ><div
@@ -732,6 +733,7 @@
 </template>
 
 <script setup lang="ts">
+import TicketUserPanel from './TicketUserPanel.vue'
 import TicketVisitorInfo from './TicketVisitorInfo.vue'
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, onBeforeRouteLeave } from 'vue-router'
@@ -1079,6 +1081,11 @@ function showApps() {
   if (saving.value || !canConfigure.value) return
   clearWorkspace()
   tab.value = 'channels'
+}
+function showAllUsers() {
+  if (saving.value || !canConfigure.value) return
+  clearWorkspace()
+  tab.value = 'users'
 }
 async function showAllOrders() {
   if (saving.value || !canConfigure.value) return
