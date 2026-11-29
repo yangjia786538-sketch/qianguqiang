@@ -9,7 +9,7 @@ test ! -d init || { echo 'Existing init directory requires inspection'; exit 1; 
 test -z "$(docker volume ls -q --filter label=com.docker.compose.project=qianguqing)" || { echo 'Existing project volumes require inspection'; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 apt-get install -y apache2-utils
-mkdir -m 700 init
+mkdir -m 755 init
 MYSQL_PASSWORD=$(openssl rand -hex 24)
 MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)
 REDIS_PASSWORD=$(openssl rand -hex 24)
@@ -35,6 +35,7 @@ UPDATE system_menu SET visible=FALSE WHERE parent_id=0 AND component<>'ticket/in
 INSERT INTO ticket_channel(tenant_id,name,appid,secret_env,pay_app_key,banner_url,theme_color,enabled)
 VALUES(1,'西安千古情','wx875e001ba10831c8','QGQ_WX_SECRET_WX875E001BA10831C8','qgq_wx875e001ba10831c8','','#A52A2A',FALSE);
 SQL
-chmod 600 .env credentials.txt init/*
+chmod 600 .env credentials.txt
+chmod 644 init/*
 docker compose config --quiet
 echo 'FRESH_CONFIGURATION_READY; credentials stored locally with mode 600'
