@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
 export QGQ_NEW_PASSWORD
 docker image inspect qianguqing-web:simple-login >/dev/null
 bash ./reset-admin-password.sh
+grep -q '^COMPOSE_FILE=' .env || printf '\nCOMPOSE_FILE=compose.yaml:compose.simple-login.yaml\n' >> .env
 docker compose -f compose.yaml -f compose.simple-login.yaml up -d --no-build api web
 python3 - <<'PY'
 import json,os,time,urllib.request,urllib.error
