@@ -1,5 +1,9 @@
 <template>
-  <section class="goods-editor" :class="{ 'simple-editor': simple }" v-loading="busy">
+  <section
+    class="goods-editor"
+    :class="{ 'simple-editor': simple }"
+    v-loading="busy || sessionBusy"
+  >
     <div v-if="!simple" class="editor-breadcrumb"
       ><button type="button" @click="close">门票商品</button><span>/</span
       ><span>{{ model.name || '添加门票商品' }}</span></div
@@ -13,10 +17,12 @@
         ><span class="edit-state" :class="{ dirty: changed }">{{
           changed ? '有未保存修改' : '尚无修改'
         }}</span
-        ><el-button text @click="toggleEditingMode">{{
+        ><el-button text :disabled="sessionOpen" @click="toggleEditingMode">{{
           simple ? '高级编辑' : '简洁编辑'
         }}</el-button
-        ><el-button :icon="Close" text :disabled="busy" @click="close">返回列表</el-button></div
+        ><el-button :icon="Close" text :disabled="busy || sessionBusy" @click="close"
+          >返回列表</el-button
+        ></div
       ></header
     >
     <div ref="editorBody" class="editor-body">
@@ -116,6 +122,7 @@
               v-if="model.id"
               v-model="applySchedule"
               active-text="调整排期"
+              :disabled="sessionOpen"
               @change="setScheduleUpdate" /></div
           ><div v-if="simple && model.id && applySchedule" class="overwrite-note"
             ><el-checkbox v-model="overwrite">覆盖所选日期已有价格和库存</el-checkbox
@@ -141,7 +148,7 @@
                 ><el-tag
                   v-for="v in d.values"
                   :key="v"
-                  closable
+                  :closable="!sessionOpen"
                   effect="light"
                   size="large"
                   @close="removeValue(i, v)"
@@ -165,24 +172,34 @@
                     >全部添加</el-button
                   ></div
                 ><template v-if="simple"
-                  ><el-time-picker
-                    v-if="d.name === '演出场次'"
-                    v-model="inputs[i]"
-                    format="HH:mm"
-                    value-format="HH:mm"
-                    placeholder="选择演出时间"
-                    style="width: 150px"
-                  />
-                  <el-input
-                    v-else
-                    v-model="inputs[i]"
-                    :placeholder="d.name === '演出场次' ? '选择演出时间' : '输入名称'"
-                    maxlength="40"
-                    style="width: 150px"
-                    @keyup.enter="addValue(i)"
-                  /><el-button plain @click="addValue(i)">{{
-                    d.name === '演出场次' ? '增加场次' : '添加'
-                  }}</el-button></template
+                  ><el-button
+                    v-if="d.name === '演出场次' && model.id && model.enabled"
+                    link
+                    type="primary"
+                    :disabled="sessionOpen"
+                    @click="openSessionInline()"
+                    >＋ 添加</el-button
+                  >
+                  <template v-else
+                    ><el-time-picker
+                      v-if="d.name === '演出场次'"
+                      v-model="inputs[i]"
+                      format="HH:mm"
+                      value-format="HH:mm"
+                      placeholder="选择演出时间"
+                      style="width: 150px"
+                    />
+                    <el-input
+                      v-else
+                      v-model="inputs[i]"
+                      :placeholder="d.name === '演出场次' ? '选择演出时间' : '输入名称'"
+                      maxlength="40"
+                      style="width: 150px"
+                      @keyup.enter="addValue(i)"
+                    /><el-button plain @click="addValue(i)">{{
+                      d.name === '演出场次' ? '＋ 添加' : '添加'
+                    }}</el-button></template
+                  ></template
                 ><el-popover v-else trigger="click" width="260" placement="bottom-start"
                   ><template #reference><el-button plain :icon="Plus">添加</el-button></template
                   ><div class="add-value-popover"
@@ -224,8 +241,21 @@
           >
         </section></template
       >
+      <TicketSessionInline
+        v-if="sessionOpen"
+        ref="sessionRef"
+        class="inline-session-section"
+        :goods="model"
+        :initial-time="sessionInitialTime"
+        :initial-date="
+          dateRange.length === 2 && dateRange[0] === dateRange[1] ? dateRange[0] : undefined
+        "
+        @busy="sessionBusy = $event"
+        @close="sessionOpen = false"
+        @saved="emit('saved')"
+      />
       <template v-if="simple || step === 2"
-        ><section class="editor-section pricing-section"
+        ><section v-show="!sessionOpen" class="editor-section pricing-section"
           ><div v-if="simple" class="simple-section-title"
             ><h3>票价与库存</h3> ><el-button link type="primary" @click="toggleAdvancedSettings">{{
               advancedSettings ? '收起设置' : '更多设置'
@@ -485,9 +515,9 @@
           ><el-button
             v-hasPermi="['ticket:config:update']"
             :type="model.enabled ? 'primary' : 'default'"
-            :disabled="busy"
+            :disabled="busy || sessionBusy"
             @click="save(model.enabled)"
-            >{{ model.enabled ? '保存修改' : '保存草稿' }}</el-button
+            >{{ sessionOpen ? '保存并添加' : model.enabled ? '保存修改' : '保存草稿' }}</el-button
           ><el-button
             v-if="!model.enabled"
             v-hasPermi="['ticket:config:update']"
@@ -588,6 +618,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { UploadImg } from '@/components/UploadFile'
 import * as api from '@/api/ticket'
 import TicketSchedulePanel from './TicketSchedulePanel.vue'
+import TicketSessionInline from './TicketSessionInline.vue'
 import { reconcileVariants } from './goods-specs'
 const props = defineProps<{ goods: api.Goods; initialStep: number }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
@@ -598,6 +629,10 @@ const step = ref(props.initialStep),
   inputs = ref<string[]>([]),
   dimensionName = ref('')
 const simple = ref(props.initialStep !== 3)
+const sessionOpen = ref(false),
+  sessionBusy = ref(false),
+  sessionInitialTime = ref('')
+const sessionRef = ref<InstanceType<typeof TicketSessionInline>>()
 const defaultAreas = ['贵宾区', '尊宾区', '至尊区', '豪华区']
 function addDefaultArea(index: number, area: string) {
   if (model.dimensions[index]?.values.includes(area)) return
@@ -665,6 +700,8 @@ const checks = computed(() => [
 ])
 for (const d of model.dimensions) if (d.values.length) previewSelection[d.name] = d.values[0]
 const original = JSON.stringify(model)
+const originalRows = JSON.stringify(rows.value)
+const originalDimensions = JSON.stringify(model.dimensions)
 const snapshot = () =>
   JSON.stringify({
     model,
@@ -846,6 +883,18 @@ function addValue(i: number) {
   const value = (inputs.value[i] || '').trim(),
     d = model.dimensions[i]
   if (!value) return
+  if (model.id && model.enabled && d.name === '演出场次') {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+      ElMessage.warning('请输入 HH:mm 格式，例如 13:00')
+      return
+    }
+    openSessionInline(value)
+    return
+  }
+  if (sessionOpen.value) {
+    ElMessage.warning('请先保存或取消正在添加的时间')
+    return
+  }
   if (d.values.includes(value)) {
     ElMessage.warning('这个选项已经添加')
     return
@@ -867,6 +916,21 @@ function addValue(i: number) {
   }
   d.values.push(value)
   inputs.value[i] = ''
+}
+function openSessionInline(time = '') {
+  if (sessionOpen.value) return
+  if (
+    applySchedule.value ||
+    JSON.stringify(rows.value) !== originalRows ||
+    JSON.stringify(model.dimensions) !== originalDimensions
+  ) {
+    ElMessage.warning('请先保存票价、库存或规格调整，再添加时间')
+    return
+  }
+  simple.value = true
+  step.value = 0
+  sessionInitialTime.value = time
+  sessionOpen.value = true
 }
 function removeValue(i: number, v: string) {
   model.dimensions[i].values = model.dimensions[i].values.filter((x) => x !== v)
@@ -982,8 +1046,9 @@ function go(target: number) {
   step.value = target
 }
 async function close() {
+  if (sessionBusy.value) return false
   if (busy.value) return false
-  if (changed.value || JSON.stringify(model) !== original) {
+  if (sessionOpen.value || changed.value || JSON.stringify(model) !== original) {
     try {
       await ElMessageBox.confirm('尚未保存的修改将丢失，确认离开？', '离开编辑', {
         confirmButtonText: '离开',
@@ -998,6 +1063,10 @@ async function close() {
   return true
 }
 async function save(enabled: boolean) {
+  if (sessionOpen.value) {
+    await sessionRef.value?.save()
+    return
+  }
   if (busy.value) return
   error.value =
     !model.name.trim() || !model.description.trim()
@@ -2195,6 +2264,9 @@ defineExpose({ close })
 }
 .simple-editor .pricing-section,
 .simple-editor .editor-error {
+  grid-column: 1 / -1;
+}
+.inline-session-section {
   grid-column: 1 / -1;
 }
 .simple-editor .editor-error {

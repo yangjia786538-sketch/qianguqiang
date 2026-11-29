@@ -74,12 +74,19 @@
         ><div class="goods-actions"
           ><el-button v-hasPermi="['ticket:config:update']" type="primary" plain @click="open(g)"
             >编辑</el-button
-          ><el-button @click="open(g, 2)">改价 / 改张数</el-button
-          ><el-button
-            v-hasPermi="['ticket:config:update']"
-            :disabled="loading || unpublishing !== undefined"
-            @click="sessionGoods = g"
-            >新增场次</el-button
+          ><el-popover trigger="click" width="300" placement="bottom-end">
+            <template #reference
+              ><el-button :disabled="!g.variants.some((v) => v.id)">价格日历</el-button></template
+            >
+            <div class="calendar-picker"
+              ><el-button
+                v-for="variant in g.variants.filter((v) => v.id)"
+                :key="variant.id"
+                link
+                @click="openPriceCalendar(g, variant)"
+                >{{ variant.values.join(' · ') }}</el-button
+              ></div
+            > </el-popover
           ><el-button
             v-if="g.enabled"
             v-hasPermi="['ticket:config:update']"
@@ -124,12 +131,13 @@
         ></el-collapse-item
       ></el-collapse
     >
-    <TicketAddSession
-      v-if="sessionGoods"
-      :key="`${sessionGoods.channelId}-${sessionGoods.id}`"
-      :goods="sessionGoods"
-      @close="sessionGoods = undefined"
-      @saved="sessionSaved"
+    <TicketSchedulePanel
+      v-if="calendarSelection"
+      :key="calendarSelection.product.id"
+      :product="calendarSelection.product"
+      :fixed-time="calendarSelection.fixedTime"
+      @close="calendarSelection = undefined"
+      @updated="calendarUpdated"
     />
     <TicketGoodsEditor
       ref="editorRef"
@@ -148,7 +156,7 @@ import { Plus, Ticket } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as api from '@/api/ticket'
 import TicketGoodsEditor from './TicketGoodsEditor.vue'
-import TicketAddSession from './TicketAddSession.vue'
+import TicketSchedulePanel from './TicketSchedulePanel.vue'
 const props = defineProps<{ channelId: number; legacyProducts: api.Product[] }>()
 const emit = defineEmits<{
   editLegacy: [api.Product]
@@ -167,17 +175,37 @@ const editing = ref<api.Goods>(),
 watch(editing, (value) => emit('editingChange', !!value))
 onBeforeUnmount(() => emit('editingChange', false))
 const editorRef = ref<InstanceType<typeof TicketGoodsEditor>>()
-const sessionGoods = ref<api.Goods>()
+const calendarSelection = ref<{ product: api.Product; fixedTime?: string }>()
 watch(
   () => props.channelId,
   () => {
-    sessionGoods.value = undefined
+    calendarSelection.value = undefined
   }
 )
-async function sessionSaved() {
-  sessionGoods.value = undefined
+async function calendarUpdated() {
   await load()
   emit('updated')
+}
+function openPriceCalendar(g: api.Goods, variant: api.GoodsVariant) {
+  calendarSelection.value = {
+    fixedTime: variant.values[g.dimensions.findIndex((d) => d.name === '演出场次')],
+    product: {
+      id: variant.id,
+      channelId: g.channelId,
+      name: g.name + ' · ' + variant.values.join(' / '),
+      coverUrl: g.coverUrl,
+      description: g.description,
+      sessionLabel: variant.values.join(' / '),
+      price: variant.price,
+      stock: variant.stock,
+      scheduled: true,
+      enabled: variant.enabled,
+      unit: variant.unit,
+      adultCount: variant.adultCount,
+      discountCount: variant.discountCount,
+      eligibility: variant.eligibility
+    }
+  }
 }
 const unpublishing = ref<number>()
 
@@ -396,6 +424,22 @@ watch(
 }
 .goods-actions .el-button {
   margin: 0;
+}
+.calendar-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.calendar-picker .el-button {
+  justify-content: flex-start;
+  margin: 0;
+  padding: 7px 4px;
+  height: auto;
+  white-space: normal;
+  text-align: left;
 }
 .legacy {
   margin-top: 32px;

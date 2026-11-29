@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["types/**/*.d.ts", "src/types/**/*.d.ts", "src/views/ticket/TicketAddSession.vue"],
+  "include": ["types/**/*.d.ts", "src/types/**/*.d.ts", "src/views/ticket/TicketSessionInline.vue"],
   "exclude": ["node_modules"]
 }

@@ -22,10 +22,15 @@ public class TicketSessionService {
     }
     public record Price(@Positive long templateProductId, @Min(1) @Max(100000000) int price,
                         @Min(1) @Max(10000000) int stock) {}
+    public record Basic(@NotBlank @Size(max=60) String name,
+                        @NotNull @Size(max=500) @Pattern(regexp=TicketRequests.IMAGE_URL) String coverUrl,
+                        @NotBlank @Size(max=2000) String description) {}
     public record Add(@Positive long channelId, @Positive long goodsId, @NotBlank String date,
                       @Pattern(regexp="([01][0-9]|2[0-3]):[0-5][0-9]") @NotNull String time,
                       @Min(0) @Max(43200) int cutoffMinutes,
-                      @NotEmpty @Size(max=200) List<@Valid Price> prices) {}
+                      @NotEmpty @Size(max=200) List<@Valid Price> prices, @Valid Basic basic) {
+        public Add(long channelId,long goodsId,String date,String time,int cutoffMinutes,List<Price> prices) { this(channelId,goodsId,date,time,cutoffMinutes,prices,null); }
+    }
     private LocalDate date(String value) {
         LocalDate d;
         try { d=LocalDate.parse(value); } catch(Exception e) { throw new IllegalArgumentException("请选择有效日期"); }
@@ -88,6 +93,15 @@ public class TicketSessionService {
         var requested=new HashMap<Long,Price>();
         for(var p:r.prices()) { require(p!=null && p.price()>0 && p.price()<=100000000 && p.stock()>0 && p.stock()<=10000000,"请填写有效价格和独立库存"); require(requested.put(p.templateProductId(),p)==null,"票档不能重复"); }
         require(templates.stream().allMatch(t->requested.containsKey(number(t,"id"))),"票档不属于当前商品，请刷新后重试");
+        if(r.basic()!=null) {
+            var b=r.basic();
+            require(b.name()!=null && !b.name().isBlank() && b.name().trim().length()<=60 && b.description()!=null && !b.description().isBlank() && b.description().length()<=2000 && b.coverUrl()!=null && b.coverUrl().length()<=500 && b.coverUrl().matches(TicketRequests.IMAGE_URL),"请填写有效的门票名称、封面和购票说明");
+            var variants=db.list("SELECT product_id,spec_values FROM ticket_goods_variant WHERE tenant_id=? AND channel_id=? AND goods_id=? AND active=true",db.tenant(),r.channelId(),r.goodsId());
+            for(var v:variants) require((b.name().trim()+" · "+String.join(" / ",values(v))).length()<=80,"商品名称与规格组合合计不能超过80字");
+            db.update("UPDATE ticket_goods SET name=?,cover_url=?,description=? WHERE tenant_id=? AND channel_id=? AND id=?",b.name().trim(),b.coverUrl(),b.description().trim(),db.tenant(),r.channelId(),r.goodsId());
+            for(var v:variants) db.update("UPDATE ticket_product SET name=?,cover_url=?,description=? WHERE tenant_id=? AND channel_id=? AND id=?",b.name().trim()+" · "+String.join(" / ",values(v)),b.coverUrl(),b.description().trim(),db.tenant(),r.channelId(),number(v,"productId"));
+            g.put("name",b.name().trim()); g.put("coverUrl",b.coverUrl()); g.put("description",b.description().trim());
+        }
         var times=new ArrayList<>(dims.get(ti).values()); if(!times.contains(r.time())) times.add(r.time());
         require(times.size()<=20,"每个商品最多20个场次");
         long combinations=times.size(); for(int i=0;i<dims.size();i++) if(i!=ti) combinations*=dims.get(i).values().size();

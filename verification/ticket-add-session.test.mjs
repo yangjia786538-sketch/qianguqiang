@@ -5,12 +5,12 @@ import vm from 'node:vm'
 import test from 'node:test'
 const require = createRequire(new URL('../yudao-ui-admin-vue3-master/package.json', import.meta.url))
 const ts = require('typescript'), vue = require('vue')
-const sfc = readFileSync(new URL('../yudao-ui-admin-vue3-master/src/views/ticket/TicketAddSession.vue', import.meta.url), 'utf8')
+const sfc = readFileSync(new URL('../yudao-ui-admin-vue3-master/src/views/ticket/TicketSessionInline.vue', import.meta.url), 'utf8')
 const script = sfc.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
 function setup(getPrices) {
   const calls = [], events = [], scope = vue.effectScope()
   let reject = false
-  const context = vm.createContext({ exports: {}, Intl, Error, defineProps: () => ({ goods: { id: 9, channelId: 2 } }), defineEmits: () => (...args) => events.push(args),
+  const context = vm.createContext({ exports: {}, Intl, Error, defineExpose: () => {}, defineProps: () => ({ goods: { id: 9, channelId: 2, name: '千古情', coverUrl: '', description: '现场取票' } }), defineEmits: () => (...args) => events.push(args),
     require: (name) => name === 'vue' ? { ...vue, onBeforeUnmount: () => {} } : name === 'element-plus' ? { ElMessage: { success: () => {} } } : {
       getSessionPrices: getPrices,
       addGoodsSession: async (data) => { calls.push(data); if (reject) throw Error('保存失败'); return { created: data.prices.length } }
@@ -34,6 +34,7 @@ test('mixed price stays blank until reference selection or explicit override', a
   row.yuan = 188.25; await h.s.save()
   assert.equal(h.calls[0].prices[0].price, 18825); assert.equal(h.calls[0].prices[0].stock, 7)
   assert.equal(h.calls[0].goodsId, 9); assert.equal(h.calls[0].channelId, 2)
+  assert.equal(h.calls[0].basic.name, '千古情'); assert.equal(h.calls[0].basic.description, '现场取票')
   assert.ok(h.events.some((e) => e[0] === 'saved')); h.stop()
 })
 test('late response from previous date cannot overwrite the selected day', async () => {
@@ -47,5 +48,5 @@ test('save errors keep edited price and stock for retry', async () => {
   h.s.time.value = '19:30'; h.s.rows.value[0].yuan = 168; h.s.rows.value[0].stock = 12
   await h.s.save(); assert.equal(h.s.error.value, '保存失败')
   assert.equal(h.s.rows.value[0].yuan, 168); assert.equal(h.s.rows.value[0].stock, 12)
-  assert.equal(h.events.length, 0); h.stop()
+  assert.equal(h.events.some((e) => e[0] === 'saved'), false); h.stop()
 })

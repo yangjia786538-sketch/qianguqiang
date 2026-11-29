@@ -1,16 +1,8 @@
 <template>
-  <el-dialog
-    :model-value="true"
-    title="新增场次"
-    width="760px"
-    :close-on-click-modal="false"
-    :close-on-press-escape="!saving"
-    :show-close="!saving"
-    @close="emit('close')"
-  >
+  <section class="session-inline">
     <div class="session-heading"
-      ><strong>{{ goods.name }}</strong
-      ><span>按当天同票档价格填写，可单独调整</span></div
+      ><strong>添加演出时间</strong><span>默认沿用当天票价，库存单独填写</span
+      ><el-button link :disabled="saving" @click="emit('close')">取消添加</el-button></div
     >
     <el-form label-position="top" @submit.prevent>
       <div class="session-fields">
@@ -91,27 +83,20 @@
       </el-table>
       <p class="session-note">仅新增所选日期的这一场，各票档库存独立。已有场次和订单保持原样。</p>
     </el-form>
-    <template #footer
-      ><el-button :disabled="saving" @click="emit('close')">取消</el-button
-      ><el-button
-        type="primary"
-        :loading="saving"
-        :disabled="loading || !rows.length || !!loadError"
-        @click="save"
-        >确认新增</el-button
-      ></template
-    >
-  </el-dialog>
+  </section>
 </template>
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as api from '@/api/ticket'
-const props = defineProps<{ goods: api.Goods }>()
-const emit = defineEmits<{ close: []; saved: [] }>()
+const props = defineProps<{ goods: api.Goods; initialTime?: string; initialDate?: string }>()
+const emit = defineEmits<{ close: []; saved: []; busy: [boolean] }>()
 type Row = api.SessionPriceDefault & { yuan?: number; stock?: number; reference?: string }
-const date = ref(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date()))
-const time = ref(''),
+const date = ref(
+  props.initialDate ||
+    new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
+)
+const time = ref(props.initialTime || ''),
   cutoff = ref(0),
   rows = ref<Row[]>([])
 const loading = ref(false),
@@ -119,7 +104,12 @@ const loading = ref(false),
   error = ref(''),
   loadError = ref(false)
 let request = 0
-onBeforeUnmount(() => request++)
+onBeforeUnmount(() => {
+  request++
+  emit('busy', false)
+})
+watch([loading, saving], () => emit('busy', loading.value || saving.value), { immediate: true })
+defineExpose({ save })
 watch(
   date,
   async (day) => {
@@ -173,6 +163,11 @@ async function save() {
       date: date.value,
       time: time.value,
       cutoffMinutes: cutoff.value,
+      basic: {
+        name: props.goods.name.trim(),
+        coverUrl: props.goods.coverUrl,
+        description: props.goods.description.trim()
+      },
       prices: rows.value.map((r) => ({
         templateProductId: r.templateProductId,
         price: Math.round(r.yuan! * 100),
@@ -194,6 +189,16 @@ async function save() {
   align-items: baseline;
   gap: 12px;
   margin-bottom: 18px;
+}
+.session-inline {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #dce9e1;
+  border-radius: 8px;
+  background: white;
+}
+.session-heading .el-button {
+  margin-left: auto;
 }
 .session-heading strong {
   color: #244d40;

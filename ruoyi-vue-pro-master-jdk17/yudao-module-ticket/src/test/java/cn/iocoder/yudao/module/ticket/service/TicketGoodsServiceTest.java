@@ -138,6 +138,22 @@ class TicketGoodsServiceTest {
         assertEquals(3,count("ticket_product")); assertEquals(3,count("ticket_schedule"));
         assertEquals(0,number(db.one("SELECT COUNT(*) AS total FROM ticket_product WHERE session_label='19:30 / 贵宾席'"),"total"));
     }
+    @Test void inlineSessionSaveAlsoSavesBasicInformationWithoutChangingOldInventory(){
+        long id=save(req(null,List.of(variant("13:00",18000,10,true)),true,false,true));
+        var r=extra(id,"19:30",19500,7);
+        tx.execute(t->sessions().add(new TicketSessionService.Add(r.channelId(),r.goodsId(),r.date(),r.time(),r.cutoffMinutes(),r.prices(),new TicketSessionService.Basic("新版千古情","","新的购票说明"))));
+        assertEquals("新版千古情",string(db.one("SELECT name FROM ticket_goods WHERE id=?",id),"name"));
+        assertEquals(18000,number(db.one("SELECT price FROM ticket_schedule WHERE session_time='13:00'"),"price"));
+        assertEquals(10,number(db.one("SELECT stock FROM ticket_schedule WHERE session_time='13:00'"),"stock"));
+        assertEquals(2,count("ticket_schedule"));
+    }
+    @Test void failedInlineSessionRollsBackBasicInformationToo(){
+        long id=save(req(null,List.of(variant("13:00",18000,10,true)),true,false,true));
+        var r=extra(id,"13:00",19500,7);
+        assertThrows(RuntimeException.class,()->tx.execute(t->sessions().add(new TicketSessionService.Add(r.channelId(),r.goodsId(),r.date(),r.time(),r.cutoffMinutes(),r.prices(),new TicketSessionService.Basic("不应保存的新名称","","不应保存的说明")))));
+        assertEquals("千古情",string(db.one("SELECT name FROM ticket_goods WHERE id=?",id),"name"));
+        assertEquals(1,count("ticket_schedule"));
+    }
     @Test void webRequestsBindExplicitNamesForListsSessionPricesAndOptionalOrderFilters() throws Exception {
         var c=mock(TicketCatalogService.class); var o=mock(TicketOrderService.class); var s=mock(TicketSessionService.class);
         var controller=new cn.iocoder.yudao.module.ticket.controller.admin.AdminTicketController(c,o);

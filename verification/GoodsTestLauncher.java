@@ -6,6 +6,6 @@ public class GoodsTestLauncher {
   var listener=new SummaryGeneratingListener();var launcher=LauncherFactory.create();launcher.registerTestExecutionListeners(listener);
   launcher.execute(LauncherDiscoveryRequestBuilder.request().selectors(DiscoverySelectors.selectClass("cn.iocoder.yudao.module.ticket.service.TicketGoodsServiceTest")).build());
   var out=new java.io.PrintWriter(System.out,true);listener.getSummary().printTo(out);listener.getSummary().printFailuresTo(out);
-  if(listener.getSummary().getTestsSucceededCount()!=15 || listener.getSummary().getTestsFailedCount()>0)System.exit(1);
+  if(listener.getSummary().getTestsSucceededCount()!=17 || listener.getSummary().getTestsFailedCount()>0)System.exit(1);
  }
 }

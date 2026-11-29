@@ -55,6 +55,7 @@ export const addGoodsSession = (data: {
   date: string
   time: string
   cutoffMinutes: number
+  basic?: { name: string; coverUrl: string; description: string }
   prices: { templateProductId: number; price: number; stock: number }[]
 }) =>
   request.post<{ created: number }>({
