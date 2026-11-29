@@ -138,6 +138,18 @@ class TicketGoodsServiceTest {
         assertEquals(3,count("ticket_product")); assertEquals(3,count("ticket_schedule"));
         assertEquals(0,number(db.one("SELECT COUNT(*) AS total FROM ticket_product WHERE session_label='19:30 / 贵宾席'"),"total"));
     }
+    @Test void webRequestsBindExplicitNamesForListsSessionPricesAndOptionalOrderFilters() throws Exception {
+        var c=mock(TicketCatalogService.class); var o=mock(TicketOrderService.class); var s=mock(TicketSessionService.class);
+        var controller=new cn.iocoder.yudao.module.ticket.controller.admin.AdminTicketController(c,o);
+        ReflectionTestUtils.setField(controller,"sessions",s);
+        when(c.products(1)).thenReturn(List.of()); when(s.prices(1,9,sessionDay())).thenReturn(List.of());
+        when(o.adminOrders(null,"123456",null,2)).thenReturn(List.of());
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller).build();
+        assertEquals(200,mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/ticket/product/list").param("channelId","1")).andReturn().getResponse().getStatus());
+        assertEquals(200,mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/ticket/goods/session-prices").param("channelId","1").param("goodsId","9").param("date",sessionDay())).andReturn().getResponse().getStatus());
+        assertEquals(200,mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/ticket/order/list").param("suffix","123456").param("page","2")).andReturn().getResponse().getStatus());
+        verify(c).products(1); verify(s).prices(1,9,sessionDay()); verify(o).adminOrders(null,"123456",null,2);
+    }
     @Test void incompleteSpecsCanBeSavedAsDraft(){
         var r=new TicketGoodsService.Save(null,1L,"待补充商品","","现场取票",List.of(new TicketGoodsService.Dimension("演出场次",List.of())),List.of(),"","",120,false,false,false);
         long id=save(r);assertTrue(id>0);assertEquals(0,count("ticket_product"));assertEquals(1,service.list(1).size());

@@ -23,7 +23,7 @@ public class AdminTicketController {
         @Override public String toString() { return "WechatSecret[redacted]"; }
     }
     @GetMapping("/channel/wechat") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
-    public CommonResult<?> wechatStatus(@RequestParam long channelId) { return success(credentials.status(channelId)); }
+    public CommonResult<?> wechatStatus(@RequestParam("channelId") long channelId) { return success(credentials.status(channelId)); }
     @PostMapping("/channel/wechat/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
     public CommonResult<?> saveWechat(@RequestBody WechatSecret req) {
         TicketStore.require(req.channelId()!=null,"请选择小程序"); credentials.save(req.channelId(),req.appSecret()); return success(true);
@@ -36,7 +36,7 @@ public class AdminTicketController {
     public CommonResult<?> saveChannel(@Valid @RequestBody TicketRequests.Channel req) { return success(catalog.saveChannel(req)); }
     @org.springframework.beans.factory.annotation.Autowired private TicketHomeService home;
     @GetMapping("/home/get") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
-    public CommonResult<?> home(@RequestParam long channelId){return success(home.get(channelId));}
+    public CommonResult<?> home(@RequestParam("channelId") long channelId){return success(home.get(channelId));}
     @PostMapping("/home/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
     public CommonResult<?> saveHome(@Valid @RequestBody TicketHomeService.Save req){return success(home.save(req));}
     @PostMapping("/home/publish") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
@@ -44,33 +44,33 @@ public class AdminTicketController {
     @org.springframework.beans.factory.annotation.Autowired private TicketGoodsService goods;
     @org.springframework.beans.factory.annotation.Autowired private TicketSessionService sessions;
     @GetMapping("/goods/session-prices") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
-    public CommonResult<?> sessionPrices(@RequestParam long channelId,@RequestParam long goodsId,@RequestParam String date) { return success(sessions.prices(channelId,goodsId,date)); }
+    public CommonResult<?> sessionPrices(@RequestParam("channelId") long channelId,@RequestParam("goodsId") long goodsId,@RequestParam("date") String date) { return success(sessions.prices(channelId,goodsId,date)); }
     @PostMapping("/goods/session-add") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
     public CommonResult<?> addSession(@Valid @RequestBody TicketSessionService.Add req) { return success(sessions.add(req)); }
     @GetMapping("/goods/list") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
-    public CommonResult<?> goods(@RequestParam long channelId) { return success(goods.list(channelId)); }
+    public CommonResult<?> goods(@RequestParam("channelId") long channelId) { return success(goods.list(channelId)); }
     @PostMapping("/goods/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
     public CommonResult<?> saveGoods(@Valid @RequestBody TicketGoodsService.Save req) { return success(goods.save(req)); }
     @GetMapping("/product/list") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
-    public CommonResult<?> products(@RequestParam long channelId) { return success(catalog.products(channelId)); }
+    public CommonResult<?> products(@RequestParam("channelId") long channelId) { return success(catalog.products(channelId)); }
     @PostMapping("/product/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
     public CommonResult<?> saveProduct(@Valid @RequestBody TicketRequests.Product req) { return success(catalog.saveProduct(req)); }
     @org.springframework.beans.factory.annotation.Autowired private TicketScheduleService schedules;
     @GetMapping("/schedule/list") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
-    public CommonResult<?> schedules(@RequestParam long channelId,@RequestParam long productId,@RequestParam String month) {
+    public CommonResult<?> schedules(@RequestParam("channelId") long channelId,@RequestParam("productId") long productId,@RequestParam("month") String month) {
         return success(schedules.adminList(channelId,productId,month));
     }
     @PostMapping("/schedule/batch") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
     public CommonResult<?> saveSchedules(@Valid @RequestBody TicketRequests.ScheduleBatch req) { return success(schedules.saveBatch(req)); }
     @GetMapping("/support/list") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
-    public CommonResult<?> supports(@RequestParam long channelId) { return success(catalog.supports(channelId)); }
+    public CommonResult<?> supports(@RequestParam("channelId") long channelId) { return success(catalog.supports(channelId)); }
     @PostMapping("/support/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
     public CommonResult<?> saveSupport(@Valid @RequestBody TicketRequests.Support req) { return success(catalog.saveSupport(req)); }
     @GetMapping("/order/list") @PreAuthorize("@ss.hasPermission('ticket:order:query')")
-    public CommonResult<?> orders(@RequestParam(required=false) Long channelId,@RequestParam(required=false) String suffix,
-            @RequestParam(required=false) String pickupType,@RequestParam(defaultValue="1") int page) { return success(orders.adminOrders(channelId,suffix,pickupType,page)); }
+    public CommonResult<?> orders(@RequestParam(value="channelId",required=false) Long channelId,@RequestParam(value="suffix",required=false) String suffix,
+            @RequestParam(value="pickupType",required=false) String pickupType,@RequestParam(value="page",defaultValue="1") int page) { return success(orders.adminOrders(channelId,suffix,pickupType,page)); }
     @PostMapping("/order/pickup") @PreAuthorize("@ss.hasPermission('ticket:order:pickup')")
-    public CommonResult<?> pickup(@RequestParam String id) { orders.pickup(id,getLoginUserId()); return success(true); }
+    public CommonResult<?> pickup(@RequestParam("id") String id) { orders.pickup(id,getLoginUserId()); return success(true); }
     @PostMapping("/notify-paid") @PermitAll
     public CommonResult<?> notifyPaid(@Valid @RequestBody PayOrderNotifyReqDTO req) {
         TicketStore.require(req.getPayOrderId()!=null && req.getMerchantOrderId()!=null,"通知参数不完整");
