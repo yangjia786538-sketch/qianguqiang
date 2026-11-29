@@ -42,6 +42,11 @@ public class AdminTicketController {
     @PostMapping("/home/publish") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
     public CommonResult<?> publishHome(@Valid @RequestBody TicketHomeService.Publish req){return success(home.publish(req));}
     @org.springframework.beans.factory.annotation.Autowired private TicketGoodsService goods;
+    @org.springframework.beans.factory.annotation.Autowired private TicketSessionService sessions;
+    @GetMapping("/goods/session-prices") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
+    public CommonResult<?> sessionPrices(@RequestParam long channelId,@RequestParam long goodsId,@RequestParam String date) { return success(sessions.prices(channelId,goodsId,date)); }
+    @PostMapping("/goods/session-add") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
+    public CommonResult<?> addSession(@Valid @RequestBody TicketSessionService.Add req) { return success(sessions.add(req)); }
     @GetMapping("/goods/list") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
     public CommonResult<?> goods(@RequestParam long channelId) { return success(goods.list(channelId)); }
     @PostMapping("/goods/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")

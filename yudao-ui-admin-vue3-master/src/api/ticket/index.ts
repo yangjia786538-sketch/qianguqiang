@@ -37,6 +37,32 @@ export const getGoods = (channelId: number) =>
 export const saveGoods = (data: GoodsSave) =>
   request.post<number>({ url: '/ticket/goods/save', data, inlineBusinessError: true })
 
+export interface SessionPriceDefault {
+  templateProductId: number
+  label: string
+  price: number | null
+  source: 'preset' | 'day' | 'mixed'
+  options: { time: string; price: number }[]
+}
+export const getSessionPrices = (channelId: number, goodsId: number, date: string) =>
+  request.get<SessionPriceDefault[]>({
+    url: '/ticket/goods/session-prices',
+    params: { channelId, goodsId, date }
+  })
+export const addGoodsSession = (data: {
+  channelId: number
+  goodsId: number
+  date: string
+  time: string
+  cutoffMinutes: number
+  prices: { templateProductId: number; price: number; stock: number }[]
+}) =>
+  request.post<{ created: number }>({
+    url: '/ticket/goods/session-add',
+    data,
+    inlineBusinessError: true
+  })
+
 export interface Channel {
   id?: number
   name: string

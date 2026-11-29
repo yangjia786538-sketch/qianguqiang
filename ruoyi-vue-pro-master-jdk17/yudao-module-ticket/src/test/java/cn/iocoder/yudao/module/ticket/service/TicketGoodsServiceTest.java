@@ -80,6 +80,64 @@ class TicketGoodsServiceTest {
         assertThrows(RuntimeException.class,()->tx.execute(t->new TicketScheduleService(db).saveBatch(new TicketRequests.ScheduleBatch(1L,product,date,date,List.of("17:00"),List.of(1,2,3,4,5,6,7),100,10,0,true,false))));
         assertEquals(1,count("ticket_schedule"));
     }
+    TicketSessionService sessions(){return new TicketSessionService(db,catalog,new TicketScheduleService(db),new ObjectMapper());}
+    String sessionDay(){return TicketScheduleService.now().toLocalDate().plusDays(3).toString();}
+    TicketSessionService.Add extra(long goods,String time,int price,int stock){
+        long template=number(sessions().prices(1,goods,sessionDay()).get(0),"templateProductId");
+        return new TicketSessionService.Add(1,goods,sessionDay(),time,0,List.of(new TicketSessionService.Price(template,price,stock)));
+    }
+    @Test void newSessionDefaultsToActualSameDayPriceInsteadOfPreset(){
+        long id=save(req(null,List.of(variant("13:00",18000,10,true),variant("15:00",18000,20,true)),true,false,true));
+        db.update("UPDATE ticket_schedule SET price=19500");
+        var row=sessions().prices(1,id,sessionDay()).get(0);
+        assertEquals(19500,number(row,"price")); assertEquals("day",row.get("source"));
+    }
+    @Test void differentSameDayPricesRequireAnExplicitChoice(){
+        long id=save(req(null,List.of(variant("13:00",18000,10,true),variant("15:00",20000,20,true)),true,false,true));
+        var row=sessions().prices(1,id,sessionDay()).get(0);
+        assertNull(row.get("price")); assertEquals("mixed",row.get("source"));
+        assertEquals(2,((List<?>)row.get("options")).size());
+    }
+    @Test void dayWithoutSchedulesFallsBackToPreset(){
+        long id=save(req(null,List.of(variant("13:00",18000,10,true)),true,false,true));
+        var row=sessions().prices(1,id,TicketScheduleService.now().toLocalDate().plusDays(4).toString()).get(0);
+        assertEquals(18000,number(row,"price")); assertEquals("preset",row.get("source"));
+    }
+    @Test void addingSessionOnlyCreatesIndependentInventoryAndAllowsPriceOverride(){
+        long id=save(req(null,List.of(variant("13:00",18000,10,true),variant("15:00",20000,20,true)),true,false,true));
+        db.update("UPDATE ticket_schedule SET held=2,sold=3 WHERE session_time='13:00'");
+        tx.execute(t->sessions().add(extra(id,"19:30",23500,7)));
+        assertEquals(3,count("ticket_schedule")); assertEquals(3,count("ticket_product"));
+        var old=db.one("SELECT * FROM ticket_schedule WHERE session_time='13:00'");
+        assertEquals(18000,number(old,"price")); assertEquals(10,number(old,"stock")); assertEquals(2,number(old,"held")); assertEquals(3,number(old,"sold"));
+        var added=db.one("SELECT * FROM ticket_schedule WHERE session_time='19:30'");
+        assertEquals(23500,number(added,"price")); assertEquals(7,number(added,"stock")); assertEquals(0,number(added,"held")); assertEquals(0,number(added,"sold"));
+        assertTrue(string(db.one("SELECT dimensions FROM ticket_goods WHERE id=?",id),"dimensions").contains("19:30"));
+    }
+    @Test void duplicateSessionCannotOverwriteExistingPriceOrStock(){
+        long id=save(req(null,List.of(variant("13:00",18000,10,true)),true,false,true));
+        assertThrows(RuntimeException.class,()->tx.execute(t->sessions().add(extra(id,"13:00",99900,99))));
+        assertEquals(1,count("ticket_schedule"));
+        assertEquals(18000,number(db.one("SELECT price FROM ticket_schedule"),"price"));
+    }
+    @Test void sessionCannotCopyAnotherChannelsTicketOrAcceptForeignPriceRow(){
+        long id=save(req(null,List.of(variant("13:00",18000,10,true)),true,false,true));
+        assertThrows(RuntimeException.class,()->sessions().prices(2,id,sessionDay()));
+        var bad=new TicketSessionService.Add(1,id,sessionDay(),"19:30",0,List.of(new TicketSessionService.Price(999999,100,5)));
+        assertThrows(RuntimeException.class,()->tx.execute(t->sessions().add(bad)));
+        assertEquals(1,count("ticket_product")); assertEquals(1,count("ticket_schedule"));
+    }
+    @Test void duplicateInOneAreaRollsBackAllNewAreas(){
+        var dims=List.of(new TicketGoodsService.Dimension("演出场次",List.of("13:00","19:30")),new TicketGoodsService.Dimension("区域位置",List.of("贵宾席","尊宾席")));
+        var variants=List.of(variant("13:00",18000,10,true),new TicketGoodsService.Variant(List.of("13:00","尊宾席"),20000,20,true,"张",1,0,""),new TicketGoodsService.Variant(List.of("19:30","尊宾席"),22000,30,true,"张",1,0,""));
+        long id=save(new TicketGoodsService.Save(null,1L,"千古情","","现场取票",dims,variants,sessionDay(),sessionDay(),0,true,false,true));
+        var defaults=sessions().prices(1,id,sessionDay()); assertEquals(2,defaults.size());
+        assertEquals(18000,number(defaults.get(0),"price")); assertNull(defaults.get(1).get("price"));
+        var prices=defaults.stream().map(p->new TicketSessionService.Price(number(p,"templateProductId"),25000,5)).toList();
+        assertThrows(RuntimeException.class,()->tx.execute(t->sessions().add(new TicketSessionService.Add(1,id,sessionDay(),"19:30",0,prices))));
+        assertEquals(3,count("ticket_product")); assertEquals(3,count("ticket_schedule"));
+        assertEquals(0,number(db.one("SELECT COUNT(*) AS total FROM ticket_product WHERE session_label='19:30 / 贵宾席'"),"total"));
+    }
     @Test void incompleteSpecsCanBeSavedAsDraft(){
         var r=new TicketGoodsService.Save(null,1L,"待补充商品","","现场取票",List.of(new TicketGoodsService.Dimension("演出场次",List.of())),List.of(),"","",120,false,false,false);
         long id=save(r);assertTrue(id>0);assertEquals(0,count("ticket_product"));assertEquals(1,service.list(1).size());

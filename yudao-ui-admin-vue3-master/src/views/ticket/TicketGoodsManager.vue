@@ -76,6 +76,11 @@
             >编辑</el-button
           ><el-button @click="open(g, 2)">改价 / 改张数</el-button
           ><el-button
+            v-hasPermi="['ticket:config:update']"
+            :disabled="loading || unpublishing !== undefined"
+            @click="sessionGoods = g"
+            >新增场次</el-button
+          ><el-button
             v-if="g.enabled"
             v-hasPermi="['ticket:config:update']"
             type="danger"
@@ -119,6 +124,13 @@
         ></el-collapse-item
       ></el-collapse
     >
+    <TicketAddSession
+      v-if="sessionGoods"
+      :key="`${sessionGoods.channelId}-${sessionGoods.id}`"
+      :goods="sessionGoods"
+      @close="sessionGoods = undefined"
+      @saved="sessionSaved"
+    />
     <TicketGoodsEditor
       ref="editorRef"
       v-if="editing"
@@ -136,6 +148,7 @@ import { Plus, Ticket } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as api from '@/api/ticket'
 import TicketGoodsEditor from './TicketGoodsEditor.vue'
+import TicketAddSession from './TicketAddSession.vue'
 const props = defineProps<{ channelId: number; legacyProducts: api.Product[] }>()
 const emit = defineEmits<{
   editLegacy: [api.Product]
@@ -154,6 +167,18 @@ const editing = ref<api.Goods>(),
 watch(editing, (value) => emit('editingChange', !!value))
 onBeforeUnmount(() => emit('editingChange', false))
 const editorRef = ref<InstanceType<typeof TicketGoodsEditor>>()
+const sessionGoods = ref<api.Goods>()
+watch(
+  () => props.channelId,
+  () => {
+    sessionGoods.value = undefined
+  }
+)
+async function sessionSaved() {
+  sessionGoods.value = undefined
+  await load()
+  emit('updated')
+}
 const unpublishing = ref<number>()
 
 async function unpublish(g: api.Goods) {

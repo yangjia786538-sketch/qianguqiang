@@ -1,0 +1,246 @@
+<template>
+  <el-dialog
+    :model-value="true"
+    title="新增场次"
+    width="760px"
+    :close-on-click-modal="false"
+    :close-on-press-escape="!saving"
+    :show-close="!saving"
+    @close="emit('close')"
+  >
+    <div class="session-heading"
+      ><strong>{{ goods.name }}</strong
+      ><span>按当天同票档价格填写，可单独调整</span></div
+    >
+    <el-form label-position="top" @submit.prevent>
+      <div class="session-fields">
+        <el-form-item label="演出日期"
+          ><el-date-picker
+            v-model="date"
+            value-format="YYYY-MM-DD"
+            :clearable="false"
+            :editable="false"
+            :disabled="saving"
+        /></el-form-item>
+        <el-form-item label="新增时间"
+          ><el-time-picker
+            v-model="time"
+            format="HH:mm"
+            value-format="HH:mm"
+            placeholder="选择时间"
+            :disabled="saving"
+        /></el-form-item>
+        <el-form-item label="提前停售（分钟）"
+          ><el-input-number
+            v-model="cutoff"
+            :min="0"
+            :max="43200"
+            :precision="0"
+            :disabled="saving"
+        /></el-form-item>
+      </div>
+      <el-alert v-if="error" :title="error" type="error" :closable="false" class="session-error" />
+      <el-table v-loading="loading" :data="rows" class="session-prices">
+        <el-table-column prop="label" label="票档" min-width="145" />
+        <el-table-column label="售价（元）" min-width="235"
+          ><template #default="{ row }">
+            <el-select
+              v-if="row.source === 'mixed'"
+              v-model="row.reference"
+              placeholder="选择参考场次"
+              :disabled="saving"
+              @change="copyPrice(row)"
+            >
+              <el-option
+                v-for="option in row.options"
+                :key="option.time"
+                :value="option.time"
+                :label="`${option.time} 场 · ¥${(option.price / 100).toFixed(2)}`"
+              />
+            </el-select>
+            <el-input-number
+              v-model="row.yuan"
+              :min="0.01"
+              :max="1000000"
+              :precision="2"
+              :disabled="saving"
+              :controls="false"
+              placeholder="填写售价"
+            />
+            <small>{{
+              row.source === 'day'
+                ? '已沿用当天同票档价格'
+                : row.source === 'preset'
+                  ? '当天无排期，使用票档预设价格'
+                  : '可复制参考场次，也可直接填写价格'
+            }}</small>
+          </template></el-table-column
+        >
+        <el-table-column label="本场库存" min-width="150"
+          ><template #default="{ row }">
+            <el-input-number
+              v-model="row.stock"
+              :min="1"
+              :max="10000000"
+              :precision="0"
+              :disabled="saving"
+              :controls="false"
+              placeholder="单独填写"
+            /> </template
+        ></el-table-column>
+      </el-table>
+      <p class="session-note">仅新增所选日期的这一场，各票档库存独立。已有场次和订单保持原样。</p>
+    </el-form>
+    <template #footer
+      ><el-button :disabled="saving" @click="emit('close')">取消</el-button
+      ><el-button
+        type="primary"
+        :loading="saving"
+        :disabled="loading || !rows.length || !!loadError"
+        @click="save"
+        >确认新增</el-button
+      ></template
+    >
+  </el-dialog>
+</template>
+<script setup lang="ts">
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import * as api from '@/api/ticket'
+const props = defineProps<{ goods: api.Goods }>()
+const emit = defineEmits<{ close: []; saved: [] }>()
+type Row = api.SessionPriceDefault & { yuan?: number; stock?: number; reference?: string }
+const date = ref(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date()))
+const time = ref(''),
+  cutoff = ref(0),
+  rows = ref<Row[]>([])
+const loading = ref(false),
+  saving = ref(false),
+  error = ref(''),
+  loadError = ref(false)
+let request = 0
+onBeforeUnmount(() => request++)
+watch(
+  date,
+  async (day) => {
+    const token = ++request
+    rows.value = []
+    error.value = ''
+    loadError.value = false
+    if (!day || !props.goods.id) return
+    loading.value = true
+    try {
+      const data = await api.getSessionPrices(props.goods.channelId, props.goods.id, day)
+      if (token === request)
+        rows.value = data.map((row) => ({
+          ...row,
+          yuan: row.price === null ? undefined : row.price / 100
+        }))
+    } catch (e) {
+      if (token === request) {
+        error.value = e instanceof Error ? e.message : '价格加载失败，请重新选择日期'
+        loadError.value = true
+      }
+    } finally {
+      if (token === request) loading.value = false
+    }
+  },
+  { immediate: true }
+)
+function copyPrice(row: Row) {
+  const option = row.options.find((option) => option.time === row.reference)
+  if (option) row.yuan = option.price / 100
+}
+async function save() {
+  if (saving.value || loading.value || loadError.value) return
+  error.value = ''
+  if (!date.value || !time.value) {
+    error.value = '请选择演出日期和新增时间'
+    return
+  }
+  if (
+    !rows.value.length ||
+    rows.value.some((r) => !r.yuan || r.yuan <= 0 || !r.stock || r.stock <= 0)
+  ) {
+    error.value = '请为每个票档确认售价，并填写本场独立库存'
+    return
+  }
+  saving.value = true
+  try {
+    const result = await api.addGoodsSession({
+      channelId: props.goods.channelId,
+      goodsId: props.goods.id!,
+      date: date.value,
+      time: time.value,
+      cutoffMinutes: cutoff.value,
+      prices: rows.value.map((r) => ({
+        templateProductId: r.templateProductId,
+        price: Math.round(r.yuan! * 100),
+        stock: r.stock!
+      }))
+    })
+    ElMessage.success(`已新增 ${time.value} 场，共 ${result.created} 个票档`)
+    emit('saved')
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '新增失败，请重试'
+  } finally {
+    saving.value = false
+  }
+}
+</script>
+<style scoped>
+.session-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.session-heading strong {
+  color: #244d40;
+  font-size: 17px;
+}
+.session-heading span,
+.session-note,
+small {
+  color: #84928b;
+  font-size: 12px;
+}
+.session-fields {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 14px;
+}
+.session-fields :deep(.el-date-editor),
+.session-fields :deep(.el-input-number) {
+  width: 100%;
+}
+.session-error {
+  margin-bottom: 12px;
+}
+.session-prices :deep(.el-input-number),
+.session-prices :deep(.el-select) {
+  width: 100%;
+}
+.session-prices :deep(.el-select) {
+  margin-bottom: 8px;
+}
+small {
+  display: block;
+  margin-top: 5px;
+  line-height: 1.5;
+}
+.session-note {
+  margin: 14px 0 0;
+  line-height: 1.6;
+}
+@media (max-width: 600px) {
+  .session-fields {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .session-heading {
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+</style>
