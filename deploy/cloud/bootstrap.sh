@@ -13,7 +13,7 @@ mkdir -m 755 init
 MYSQL_PASSWORD=$(openssl rand -hex 24)
 MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)
 REDIS_PASSWORD=$(openssl rand -hex 24)
-ADMIN_PASSWORD=$(openssl rand -hex 12)
+ADMIN_PASSWORD=$(openssl rand -hex 8)
 ADMIN_HASH=$(htpasswd -bnBC 12 admin "$ADMIN_PASSWORD" | cut -d: -f2)
 printf 'MYSQL_PASSWORD=%s\nMYSQL_ROOT_PASSWORD=%s\nREDIS_PASSWORD=%s\n' "$MYSQL_PASSWORD" "$MYSQL_ROOT_PASSWORD" "$REDIS_PASSWORD" > .env
 printf 'Initial admin account: admin\nInitial password: %s\nTenant: 1\n' "$ADMIN_PASSWORD" > credentials.txt
