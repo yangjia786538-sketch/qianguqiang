@@ -1,8 +1,9 @@
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /src
 COPY ruoyi-vue-pro-master-jdk17/ ./
+COPY deploy/cloud/maven-settings.xml /tmp/maven-settings.xml
 ENV MAVEN_OPTS="-Xmx1024m"
-RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -pl yudao-server -am package -DskipTests
+RUN --mount=type=cache,target=/root/.m2 mvn -s /tmp/maven-settings.xml -B -ntp -pl yudao-server -am package -DskipTests -Daether.connector.connectTimeout=15000 -Daether.connector.requestTimeout=120000
 FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /src/yudao-server/target/yudao-server.jar /app/app.jar
