@@ -1,0 +1,10 @@
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /src
+COPY ruoyi-vue-pro-master-jdk17/ ./
+ENV MAVEN_OPTS="-Xmx1024m"
+RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -pl yudao-server -am package -DskipTests
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+COPY --from=build /src/yudao-server/target/yudao-server.jar /app/app.jar
+ENV TZ=Asia/Shanghai
+ENTRYPOINT ["java","-Xms256m","-Xmx768m","-jar","/app/app.jar"]

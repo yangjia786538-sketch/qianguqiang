@@ -1,0 +1,65 @@
+name: qianguqing
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    mem_limit: 900m
+    command: ["--innodb-buffer-pool-size=256M", "--max-connections=80", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_DATABASE: qianguqing
+      MYSQL_USER: qianguqing
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?required}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?required}
+    volumes:
+      - mysql:/var/lib/mysql
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 90s
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    mem_limit: 160m
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "96mb", "--maxmemory-policy", "noeviction", "--requirepass", "${REDIS_PASSWORD:?required}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes: ["redis:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/cloud/Dockerfile.api
+    restart: unless-stopped
+    mem_limit: 1400m
+    environment:
+      SPRING_PROFILES_ACTIVE: local,ticket,cloud
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/app/config/
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    volumes:
+      - ./application-cloud.yaml:/app/config/application-cloud.yaml:ro
+      - keys:/app/keys
+      - logs:/app/logs
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/cloud/Dockerfile.web
+    restart: unless-stopped
+    mem_limit: 96m
+    ports: ["127.0.0.1:18080:80"]
+    depends_on: [api]
+volumes:
+  mysql:
+  redis:
+  keys:
+  logs:

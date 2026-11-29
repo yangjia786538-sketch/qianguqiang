@@ -1,0 +1,62 @@
+server:
+  address: 0.0.0.0
+  port: 48080
+spring:
+  datasource:
+    druid:
+      stat-view-servlet:
+        enabled: false
+    dynamic:
+      druid:
+        max-active: 10
+      datasource:
+        master:
+          url: jdbc:mysql://mysql:3306/qianguqing?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true
+          username: qianguqing
+          password: ${MYSQL_PASSWORD}
+        slave:
+          url: jdbc:mysql://mysql:3306/qianguqing?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true
+          username: qianguqing
+          password: ${MYSQL_PASSWORD}
+  data:
+    redis:
+      host: redis
+      port: 6379
+      password: ${REDIS_PASSWORD}
+  boot:
+    admin:
+      client:
+        enabled: false
+      server:
+        enabled: false
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+knife4j:
+  enable: false
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+yudao:
+  captcha:
+    enable: true
+  security:
+    mock-enable: false
+  demo: false
+qgq:
+  ticket:
+    simulated-payment: true
+    guest-key-file: /app/keys/ticket-guest.key
+    secret-key-file: /app/keys/ticket-secret.key
+logging:
+  file:
+    name: /app/logs/server.log
+  level:
+    cn.iocoder.yudao.module: INFO

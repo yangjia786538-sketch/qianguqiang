@@ -1,0 +1,11 @@
+**/.git
+**/node_modules
+**/target
+**/dist*
+**/.local
+**/.env.local
+**/.env.*.local
+deploy/cloud/.env
+deploy/cloud/init
+local-run
+verification
