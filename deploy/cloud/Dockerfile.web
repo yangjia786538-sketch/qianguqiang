@@ -3,7 +3,8 @@ WORKDIR /src
 RUN npm install -g pnpm@10
 COPY yudao-ui-admin-vue3-master/ ./
 RUN pnpm install --frozen-lockfile
-ENV VITE_BASE_URL="" VITE_QGQ_SAME_ORIGIN=true VITE_APP_CAPTCHA_ENABLE=true VITE_APP_DEFAULT_LOGIN_PASSWORD="" VITE_APP_DOCALERT_ENABLE=false
+ARG CAPTCHA_ENABLE=true
+ENV VITE_BASE_URL="" VITE_QGQ_SAME_ORIGIN=true VITE_APP_CAPTCHA_ENABLE=${CAPTCHA_ENABLE} VITE_APP_DEFAULT_LOGIN_PASSWORD="" VITE_APP_DOCALERT_ENABLE=false
 RUN node --max_old_space_size=2048 node_modules/vite/bin/vite.js build --mode prod --outDir dist-cloud
 FROM nginx:1.28-alpine
 COPY --from=build /src/dist-cloud/ /usr/share/nginx/html/

@@ -1,0 +1,10 @@
+# Applied manually by the owner together with the requested admin password reset.
+services:
+  api:
+    environment:
+      YUDAO_CAPTCHA_ENABLE: "false"
+  web:
+    image: qianguqing-web:simple-login
+    build:
+      args:
+        CAPTCHA_ENABLE: "false"
