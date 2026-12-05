@@ -35,7 +35,7 @@ public final class TicketRequests {
             @NotNull Boolean overwrite) { }
 
     public record Support(Long id, @NotNull Long channelId, @NotBlank @Size(max=40) String name,
-            @NotBlank @Pattern(regexp="PHONE|WECHAT_QR|NATIVE") String kind,
+            @NotBlank @Pattern(regexp="PHONE|NATIVE") String kind,
             @NotNull @Size(max=500) String value, @Min(0) int sortOrder, @NotNull Boolean enabled) { }
 
     public record Login(@NotBlank String appid, @NotBlank @Size(max=256) String code) { }

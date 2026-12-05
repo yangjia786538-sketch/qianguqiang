@@ -98,7 +98,7 @@ export interface Support {
   id?: number
   channelId: number
   name: string
-  kind: 'PHONE' | 'WECHAT_QR' | 'NATIVE'
+  kind: 'PHONE' | 'NATIVE'
   value: string
   sortOrder: number
   enabled: boolean

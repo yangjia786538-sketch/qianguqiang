@@ -25,7 +25,7 @@ public class TicketCatalogService {
         result.put("products", db.list("SELECT p.id,p.name,p.cover_url,p.description,p.session_label,p.price,p.stock-p.held-p.sold AS available,p.scheduled,p.area_name,p.unit,p.adult_count,p.discount_count,p.eligibility,p.experience,(SELECT MIN(s.price) FROM ticket_schedule s WHERE s.tenant_id=p.tenant_id AND s.product_id=p.id AND s.channel_id=p.channel_id AND s.enabled=true AND s.sale_end_at>? AND s.stock>s.held+s.sold) AS from_price FROM ticket_product p WHERE p.tenant_id=? AND p.channel_id=? AND p.enabled=true ORDER BY p.id", java.sql.Timestamp.valueOf(TicketScheduleService.now()),db.tenant(),id));
         @SuppressWarnings("unchecked") var tickets=(List<Map<String,Object>>)result.get("products");
         for(var product:tickets) product.put("refundPolicy",TicketRefundService.policy(db,id,number(product,"id")));
-        result.put("supports",db.list("SELECT id,name,kind,contact_value AS `value` FROM ticket_support WHERE tenant_id=? AND channel_id=? AND enabled=true ORDER BY sort_order,id",db.tenant(),id));
+        result.put("supports",db.list("SELECT id,name,kind,contact_value AS `value` FROM ticket_support WHERE tenant_id=? AND channel_id=? AND enabled=true AND kind IN ('PHONE','NATIVE') ORDER BY sort_order,id",db.tenant(),id));
         return result;
     }
     public List<Map<String,Object>> channels() {
@@ -77,16 +77,17 @@ public class TicketCatalogService {
         return id;
     }
     public List<Map<String,Object>> supports(long channelId) {
-        return db.list("SELECT id,channel_id,name,kind,contact_value AS `value`,sort_order,enabled FROM ticket_support WHERE tenant_id=? AND channel_id=? ORDER BY sort_order,id",db.tenant(),channelId);
+        return db.list("SELECT id,channel_id,name,kind,contact_value AS `value`,sort_order,enabled FROM ticket_support WHERE tenant_id=? AND channel_id=? AND kind IN ('PHONE','NATIVE') ORDER BY sort_order,id",db.tenant(),channelId);
     }
     public long saveSupport(TicketRequests.Support r) {
         db.one("SELECT id FROM ticket_channel WHERE tenant_id=? AND id=?",db.tenant(),r.channelId());
-        require(!r.kind().equals("PHONE") || r.value().matches("[+0-9 -]{5,30}"),"客服电话格式不正确");
-        require(!r.kind().equals("WECHAT_QR") || (!r.value().isBlank() && r.value().matches(TicketRequests.IMAGE_URL)),"请上传有效的客服二维码图片");
+        require(r.kind()!=null && Set.of("PHONE","NATIVE").contains(r.kind()),"客服仅支持电话和微信在线客服");
+        String value=r.kind().equals("PHONE")?Objects.toString(r.value(),"").trim():"";
+        require(!r.kind().equals("PHONE") || value.matches("[+0-9 -]{5,30}"),"客服电话格式不正确");
         if(r.id()==null) return db.insert("INSERT INTO ticket_support(tenant_id,channel_id,name,kind,contact_value,sort_order,enabled) VALUES(?,?,?,?,?,?,?)",
-                db.tenant(),r.channelId(),r.name(),r.kind(),r.value(),r.sortOrder(),r.enabled());
+                db.tenant(),r.channelId(),r.name(),r.kind(),value,r.sortOrder(),r.enabled());
         require(db.update("UPDATE ticket_support SET name=?,kind=?,contact_value=?,sort_order=?,enabled=? WHERE tenant_id=? AND channel_id=? AND id=?",
-                r.name(),r.kind(),r.value(),r.sortOrder(),r.enabled(),db.tenant(),r.channelId(),r.id())==1,"客服不存在");
+                r.name(),r.kind(),value,r.sortOrder(),r.enabled(),db.tenant(),r.channelId(),r.id())==1,"客服不存在");
         return r.id();
     }
 }

@@ -229,7 +229,7 @@
           <div class="section-heading"
             ><div
               ><h2>{{ selectedChannel ? selectedChannel.name + '的客服' : '客服管理' }}</h2
-              ><p>设置游客可以联系到的电话、微信二维码或微信在线客服。</p></div
+              ><p>配置客服电话或微信在线客服。</p></div
             ></div
           >
           <el-empty v-if="!channelId" description="先返回小程序列表，点击要管理的小程序"
@@ -258,14 +258,7 @@
               >
               <el-table-column label="游客看到的联系方式" min-width="220"
                 ><template #default="{ row }"
-                  ><el-image
-                    v-if="row.kind === 'WECHAT_QR'"
-                    :src="row.value"
-                    :preview-src-list="[row.value]"
-                    preview-teleported
-                    style="width: 52px; height: 52px"
-                    fit="contain"
-                  /><span v-else>{{
+                  ><span>{{
                     row.kind === 'NATIVE' ? '点击按钮进入微信在线客服' : row.value
                   }}</span></template
                 ></el-table-column
@@ -603,27 +596,8 @@
               :label="label"
               :value="value" /></el-select
         ></el-form-item>
-        <el-form-item
-          v-if="form.kind !== 'NATIVE'"
-          :label="form.kind === 'PHONE' ? '电话号码' : '二维码图片'"
-          prop="value"
-          :rules="form.kind === 'PHONE' ? phoneRules : qrRules"
-          ><UploadImg
-            v-if="form.kind === 'WECHAT_QR'"
-            v-model="form.value"
-            width="150px"
-            height="150px"
-            ><template #empty><Picture /><span>上传微信二维码</span></template
-            ><template #tip>请上传清晰、可以识别的二维码。</template></UploadImg
-          ><el-input
-            v-model="form.value"
-            :class="{ 'image-url': form.kind === 'WECHAT_QR' }"
-            :placeholder="
-              form.kind === 'PHONE'
-                ? '输入能够接通的手机号或座机号'
-                : '或粘贴已有的 HTTPS 二维码图片链接'
-            "
-          />
+        <el-form-item v-if="form.kind === 'PHONE'" label="电话号码" prop="value" :rules="phoneRules">
+          <el-input v-model="form.value" maxlength="30" placeholder="输入能够接通的手机号或座机号" />
         </el-form-item>
         <el-alert
           v-if="form.kind === 'NATIVE'"
@@ -930,18 +904,8 @@ const phoneRules: FormItemRule[] = [
     trigger: 'blur'
   }
 ]
-const qrRules: FormItemRule[] = [
-  {
-    required: true,
-    pattern:
-      /^(?:https:\/\/[^\s]+|http:\/\/(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?\/admin-api\/infra\/file\/[0-9]+\/get\/[^\s]+)$/,
-    message: '请上传有效的二维码图片',
-    trigger: 'blur'
-  }
-]
 const supportKinds: Record<string, string> = {
   PHONE: '客服电话',
-  WECHAT_QR: '微信二维码',
   NATIVE: '微信在线客服'
 }
 const dialogTitle = computed(

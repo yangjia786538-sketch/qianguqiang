@@ -8,7 +8,6 @@
         <view class="contact-icon"><TicketIcon :name="s.kind === 'PHONE' ? 'phone' : 'support'" :size="38" /></view>
         <view class="contact-copy"><text class="contact-name">{{ s.name }}</text><text v-if="s.kind === 'PHONE'" class="contact-number">{{ s.value }}</text></view>
         <button v-if="s.kind === 'PHONE'" class="contact-action" @tap="phone(s.value)">拨打<text>›</text></button>
-        <button v-else-if="s.kind === 'WECHAT_QR'" class="contact-action" @tap="preview(s.value)">查看二维码<text>›</text></button>
         <button v-else-if="s.kind === 'NATIVE'" class="contact-action" open-type="contact">在线咨询<text>›</text></button>
       </view>
     </view>
@@ -26,9 +25,8 @@ import { onShow, onPullDownRefresh } from '@dcloudio/uni-app';
 import { loadCatalog } from '@/ticket/api';
 import TicketIcon from '@/ticket/TicketIcon.vue';
 const supports = ref([]); const error = ref(''); const loading = ref(false);
-async function load() { if (loading.value) return; loading.value = true; error.value = ''; try { supports.value = (await loadCatalog()).supports; } catch (e) { error.value = e.message; } finally { loading.value = false; uni.stopPullDownRefresh(); } }
+async function load() { if (loading.value) return; loading.value = true; error.value = ''; try { supports.value = ((await loadCatalog()).supports || []).filter(s => s.kind === 'PHONE' || s.kind === 'NATIVE'); } catch (e) { error.value = e.message; } finally { loading.value = false; uni.stopPullDownRefresh(); } }
 const phone = value => uni.makePhoneCall({ phoneNumber: value });
-const preview = value => uni.previewImage({ urls: [value] });
 onShow(load); onPullDownRefresh(load);
 </script>
 <style scoped>
