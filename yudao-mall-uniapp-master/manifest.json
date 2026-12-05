@@ -12,6 +12,13 @@
       "es6": true,
       "minified": true
     },
+    "packOptions": {
+      "ignore": [
+        { "type": "file", "value": "static/ticket/art/changan-ink-v1.png" },
+        { "type": "file", "value": "static/ticket/art/changan-hero-v2.png" }
+      ],
+      "include": []
+    },
     "usingComponents": true
   },
   "h5": {

@@ -16,7 +16,10 @@
   "compileType": "miniprogram",
   "simulatorPluginLibVersion": {},
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      { "type": "file", "value": "static/ticket/art/changan-ink-v1.png" },
+      { "type": "file", "value": "static/ticket/art/changan-hero-v2.png" }
+    ],
     "include": []
   },
   "appid": "wx21b9dea7124de95a",

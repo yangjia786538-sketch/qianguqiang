@@ -11,6 +11,10 @@ if (process.argv.includes('mp-weixin') && process.argv.includes('build')) {
   // Both directories have previously been imported into DevTools. Keep their
   // generated bundles aligned so reopening an older import cannot run old code.
   const compiledOutput = path.resolve(process.env.UNI_OUTPUT_DIR);
+  process.once('exit', code => {
+    if (code !== 0 || !fs.existsSync(path.join(compiledOutput, 'app.js'))) return;
+    require('./package-wechat.cjs').pruneUnusedArtwork(compiledOutput);
+  });
   const knownOutputs = [path.resolve(__dirname, '../../verification/mp-weixin'), path.resolve(__dirname, '../../local-run/mp-weixin')];
   if (knownOutputs.includes(compiledOutput)) process.once('exit', code => {
     if (code !== 0 || !fs.existsSync(path.join(compiledOutput, 'app.js'))) return;
