@@ -15,6 +15,7 @@ public class TicketPaymentBinding {
     private final PayChannelService channels;
     @Value("${qgq.ticket.merchant-id:}") private String merchantId;
     @Value("${qgq.ticket.simulated-payment:false}") private boolean simulatedPayment;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private TicketPaymentSettingsService paymentSettings;
 
     public TicketPaymentBinding(PayAppService apps, PayChannelService channels) {
         this.apps=apps; this.channels=channels;
@@ -25,6 +26,7 @@ public class TicketPaymentBinding {
     public String resolve(String appid, String priorKey, boolean enabled) {
         // Preserve the real association so turning simulation off restores the usual validation.
         if(simulatedPayment) return priorKey!=null && !priorKey.isBlank() ? priorKey : "qgq_"+appid;
+        String merchantId=paymentSettings==null?this.merchantId:paymentSettings.merchantId(this.merchantId);
         Set<String> matches=new LinkedHashSet<>();
         if(merchantId!=null && !merchantId.isBlank()) {
             var activeApps=new LinkedHashMap<Long,String>();

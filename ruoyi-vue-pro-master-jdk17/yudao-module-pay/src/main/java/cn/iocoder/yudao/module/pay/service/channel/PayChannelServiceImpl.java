@@ -62,6 +62,9 @@ public class PayChannelServiceImpl implements PayChannelService {
     @Resource
     private Validator validator;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.beans.factory.ObjectProvider<PayChannelConfigProvider> configProviders;
+
     @Override
     public Long createChannel(PayChannelCreateReqVO reqVO) {
         validateSelectableChannel(reqVO.getCode());
@@ -193,7 +196,14 @@ public class PayChannelServiceImpl implements PayChannelService {
     @Override
     public PayClient getPayClient(Long id) {
         PayChannelDO channel = validPayChannel(id);
-        return payClientFactory.createOrUpdatePayClient(id, channel.getCode(), channel.getConfig());
+        PayClientConfig config = channel.getConfig();
+        if (config instanceof WxPayClientConfig wx && wx.getCredentialRef() != null) {
+            PayChannelConfigProvider provider = configProviders == null ? null : configProviders.orderedStream()
+                    .filter(value -> value.supports(channel)).findFirst().orElse(null);
+            if (provider == null) throw exception0(400, "微信支付商户凭据不可用，请核对支付配置");
+            config = provider.resolve(channel);
+        }
+        return payClientFactory.createOrUpdatePayClient(id, channel.getCode(), config);
     }
 
 }

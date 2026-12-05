@@ -438,6 +438,10 @@ public class PayOrderServiceImpl implements PayOrderService {
      * @return 支付渠道的回调地址  配置地址 + "/" + channel id
      */
     private String genChannelOrderNotifyUrl(PayChannelDO channel) {
+        if (channel.getConfig() instanceof cn.iocoder.yudao.module.pay.framework.pay.core.client.impl.weixin.WxPayClientConfig wx
+                && wx.getCredentialRef() != null) {
+            return wx.getNotifyBaseUrl() + "/admin-api/pay/notify/order/" + channel.getId();
+        }
         return payProperties.getOrderNotifyUrl() + "/" + channel.getId();
     }
 

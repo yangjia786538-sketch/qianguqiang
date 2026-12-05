@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["types/**/*.d.ts", "src/types/**/*.d.ts", "src/views/ticket/TicketPaymentSettings.vue", "src/views/ticket/TicketPaymentFile.vue"],
+  "exclude": ["node_modules", "dist"]
+}

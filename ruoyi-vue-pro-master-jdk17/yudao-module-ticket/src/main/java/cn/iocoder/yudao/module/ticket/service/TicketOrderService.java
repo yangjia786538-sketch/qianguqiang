@@ -25,6 +25,7 @@ public class TicketOrderService {
     private final PayChannelService channels;
     @Value("${qgq.ticket.merchant-id:}") private String merchantId;
     @Value("${qgq.ticket.simulated-payment:false}") private boolean simulatedPayment;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private TicketPaymentSettingsService paymentSettings;
     @Value("${qgq.ticket.completion-after-minutes:120}") private int completionAfterMinutes=120;
     static final String PUBLIC_COLUMNS="id,channel_id,product_name,session_label,quantity,amount,status,pickup_type,pickup_suffix,picked_up,created_at,expires_at,paid_at,simulated_payment,schedule_id,performance_date,session_time,unit,adult_count,discount_count,eligibility,experience,refund_enabled,refund_before_minutes,refund_fee_bps,refund_rule_text,refund_status,refund_id,refund_amount,channel_name,guest_name_masked,guest_mobile_masked,guest_id_masked";
     public record PaymentResult(Integer status,String displayContent,boolean simulated) {}
@@ -41,6 +42,7 @@ public class TicketOrderService {
         return db.one("SELECT * FROM ticket_order WHERE tenant_id=? AND id=? FOR UPDATE",db.tenant(),id);
     }
     private long paymentChannel(String appKey, String appid) {
+        String merchantId=paymentSettings==null?this.merchantId:paymentSettings.merchantId(this.merchantId);
         require(merchantId!=null && !merchantId.isBlank(),"请先配置统一收款商户号");
         var app=apps.validPayApp(appKey);
         var channel=channels.validPayChannel(app.getId(),"wx_lite");

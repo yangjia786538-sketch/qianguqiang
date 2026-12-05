@@ -9,7 +9,7 @@
     }"
   >
     <el-alert
-      v-if="paymentModeLoaded && simulatedPayment"
+      v-if="paymentModeLoaded && simulatedPayment && tab !== 'payments'"
       title="测试环境 · 模拟支付，不会真实扣款"
       type="warning"
       :closable="false"
@@ -20,7 +20,7 @@
       ><el-button link @click="loadPaymentMode">重新读取支付模式</el-button></el-alert
     >
     <div v-if="canConfigure && !isOverview" class="workspace-breadcrumb">
-      <el-button :icon="ArrowLeft" :disabled="saving" @click="showApps">返回小程序</el-button>
+      <el-button :icon="ArrowLeft" :disabled="saving" @click="navigateMenu('channels')">返回小程序</el-button>
     </div>
     <div v-if="isOverview" class="ticket-header compact-app-header">
       <div class="app-title-line"
@@ -44,7 +44,7 @@
       <el-alert v-if="channelsError" :title="channelsError" type="error" :closable="false" show-icon
         ><el-button link type="primary" @click="loadChannels">重新加载小程序</el-button></el-alert
       >
-      <div v-if="canConfigure && !isOverview" class="channel-selector">
+      <div v-if="canConfigure && !isOverview && tab !== 'payments'" class="channel-selector">
         <span>{{ tab === 'orders' ? '订单来源' : '当前小程序' }}</span>
         <el-select
           :model-value="channelId"
@@ -85,6 +85,7 @@
         >
       </div>
       <el-tabs v-model="tab">
+        <el-tab-pane v-if="canPaymentConfigure" label="微信支付" name="payments"><TicketPaymentSettings v-if="tab === 'payments'" ref="paymentSettingsRef" /></el-tab-pane>
         <el-tab-pane v-if="isOverview" label="我的小程序" name="channels">
           <div class="apps-toolbar"
             ><el-input
@@ -789,6 +790,7 @@ import TicketGoodsManager from './TicketGoodsManager.vue'
 import TicketCalendarOverview from './TicketCalendarOverview.vue'
 import TicketRefundPanel from './TicketRefundPanel.vue'
 import TicketHomeSettings from './TicketHomeSettings.vue'
+import TicketPaymentSettings from './TicketPaymentSettings.vue'
 const refundStatusLabels: Record<string, string> = {
   NONE: '—',
   APPLIED: '待审核',
@@ -800,11 +802,15 @@ const refundStatusLabels: Record<string, string> = {
 const route = useRoute()
 const goodsEditing = ref(false)
 const goodsManagerRef = ref<InstanceType<typeof TicketGoodsManager>>()
+const paymentSettingsRef = ref<InstanceType<typeof TicketPaymentSettings>>()
 async function navigateMenu(target: string) {
   if (saving.value || target === tab.value) return
   if (goodsEditing.value && !(await goodsManagerRef.value?.leaveEditor())) return
+  if (tab.value === 'payments' && !(await paymentSettingsRef.value?.leave())) return
   if (target === 'channels') showApps()
-  else if (target === 'refunds') {
+  else if (target === 'payments') {
+    tab.value = 'payments'
+  } else if (target === 'refunds') {
     tab.value = 'refunds'
   } else if (target === 'orders') {
     tab.value = 'orders'
@@ -816,6 +822,7 @@ async function navigateMenu(target: string) {
 
 defineOptions({ name: 'TicketWorkbench' })
 const canConfigure = computed(() => checkPermi(['ticket:config:query']))
+const canPaymentConfigure = computed(() => checkPermi(['ticket:payment:query']))
 const wechatOpen = ref(false)
 const wechatChannel = ref<api.Channel>()
 const wechatSecret = ref('')
@@ -1293,6 +1300,8 @@ onMounted(async () => {
     tab.value = 'channels'
     await loadChannels()
     if (ticketSections.has(String(route.query.view))) await navigateMenu(String(route.query.view))
+  } else if (canPaymentConfigure.value) {
+    tab.value = 'payments'
   } else {
     await loadOrders()
   }

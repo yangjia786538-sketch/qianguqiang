@@ -502,6 +502,10 @@ public class PayRefundServiceImpl implements PayRefundService {
      * @return 支付渠道的回调地址  配置地址 + "/" + channel id
      */
     private String genChannelRefundNotifyUrl(PayChannelDO channel) {
+        if (channel.getConfig() instanceof cn.iocoder.yudao.module.pay.framework.pay.core.client.impl.weixin.WxPayClientConfig wx
+                && wx.getCredentialRef() != null) {
+            return wx.getNotifyBaseUrl() + "/admin-api/pay/notify/refund/" + channel.getId();
+        }
         return payProperties.getRefundNotifyUrl() + "/" + channel.getId();
     }
 

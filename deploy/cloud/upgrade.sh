@@ -79,6 +79,13 @@ docker run --rm --network none --read-only -v qianguqing_keys:/keys:ro -v "$stat
 test -s "$state/keys.tar.gz"
 sha256sum "$state/database.sql.gz" "$state/keys.tar.gz" > "$state/backup.sha256"
 
+# Additive permissions only; business data and existing role grants are preserved.
+if test -f "$release/ruoyi-vue-pro-master-jdk17/sql/mysql/qgq-payment-settings.sql"; then
+  step ADDING_PAYMENT_CONFIGURATION_PERMISSIONS
+  docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --default-character-set=utf8mb4 qianguqing' \
+    < "$release/ruoyi-vue-pro-master-jdk17/sql/mysql/qgq-payment-settings.sql"
+fi
+
 cat > compose.release.yaml <<YAML
 services:
   api:

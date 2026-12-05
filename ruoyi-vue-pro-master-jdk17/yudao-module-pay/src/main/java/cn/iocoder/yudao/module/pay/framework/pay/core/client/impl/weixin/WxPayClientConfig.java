@@ -33,17 +33,17 @@ public class WxPayClientConfig implements PayClientConfig {
      *
      * 只有公众号或小程序需要该字段
      */
-    @NotBlank(message = "APPID 不能为空", groups = {V2.class, V3.class})
+    @NotBlank(message = "APPID 不能为空", groups = {V2.class, V3.class, Managed.class})
     private String appId;
     /**
      * 商户号
      */
-    @NotBlank(message = "商户号不能为空", groups = {V2.class, V3.class})
+    @NotBlank(message = "商户号不能为空", groups = {V2.class, V3.class, Managed.class})
     private String mchId;
     /**
      * API 版本
      */
-    @NotBlank(message = "API 版本不能为空", groups = {V2.class, V3.class})
+    @NotBlank(message = "API 版本不能为空", groups = {V2.class, V3.class, Managed.class})
     private String apiVersion;
 
     // ========== V2 版本的参数 ==========
@@ -85,6 +85,12 @@ public class WxPayClientConfig implements PayClientConfig {
     @NotBlank(message = "publicKeyId 不能为空", groups = V3.class)
     private String publicKeyId;
 
+    /** Non-secret reference to an encrypted, tenant-owned merchant profile. */
+    private Long credentialRef;
+    private String notifyBaseUrl;
+
+    public interface Managed { }
+
     /**
      * 分组校验 v2版本
      */
@@ -99,6 +105,14 @@ public class WxPayClientConfig implements PayClientConfig {
 
     @Override
     public void validate(Validator validator) {
+        if (credentialRef != null) {
+            if (credentialRef <= 0 || !API_VERSION_V3.equals(apiVersion)
+                    || notifyBaseUrl == null || !notifyBaseUrl.startsWith("https://")) {
+                throw new IllegalArgumentException("托管微信支付配置不完整");
+            }
+            ValidationUtils.validate(validator, this, Managed.class);
+            return;
+        }
         ValidationUtils.validate(validator, this,
                 API_VERSION_V2.equals(this.getApiVersion()) ? V2.class : V3.class);
     }

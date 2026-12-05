@@ -45,7 +45,8 @@ import {
   List,
   Service,
   Setting,
-  ArrowDown
+  ArrowDown,
+  CreditCard
 } from '@element-plus/icons-vue'
 import { checkPermi } from '@/utils/permission'
 import { usePermissionStore } from '@/store/modules/permission'
@@ -91,6 +92,12 @@ const items = computed(() =>
       label: '客服设置',
       icon: Service,
       permission: 'ticket:config:query'
+    },
+    {
+      key: 'payments' as const,
+      label: '微信支付',
+      icon: CreditCard,
+      permission: 'ticket:payment:query'
     }
   ].filter((item) => checkPermi([item.permission]))
 )
