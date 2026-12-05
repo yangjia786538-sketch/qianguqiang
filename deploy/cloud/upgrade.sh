@@ -51,6 +51,7 @@ step BUILDING_API_OLD_SERVICE_STILL_RUNNING
 docker build --label org.opencontainers.image.revision="$revision" -t "$api_image" -f "$release/deploy/cloud/Dockerfile.api" "$release" > "$state/build-api.log" 2>&1
 step BUILDING_WEB_OLD_SERVICE_STILL_RUNNING
 docker build --label org.opencontainers.image.revision="$revision" --build-arg CAPTCHA_ENABLE="$captcha" -t "$web_image" -f "$release/deploy/cloud/Dockerfile.web" "$release" > "$state/build-web.log" 2>&1
+docker run --rm --network none --user nginx --entrypoint sh "$web_image" -c 'test -r /usr/share/nginx/html/index.html && find /usr/share/nginx/html -type f | while IFS= read -r file; do test -r "$file" || exit 1; done'
 
 changed=false
 api_stopped=false
