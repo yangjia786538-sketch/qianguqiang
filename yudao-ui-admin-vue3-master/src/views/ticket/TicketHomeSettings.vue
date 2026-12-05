@@ -6,56 +6,72 @@
     <template v-if="ready">
       <div class="home-editor">
         <div class="home-heading"
-          ><div><h2>首页设置</h2><p>每个小程序独立配置，发布后生效。</p></div
+          ><div><h2>首页设置</h2><p>上传首页图，保存并发布即可。</p></div
           ><el-tag :type="dirty || state.hasDraftChanges ? 'warning' : 'success'">{{
             dirty ? '有未保存修改' : state.hasDraftChanges ? '草稿未发布' : '已同步发布内容'
           }}</el-tag></div
         >
         <el-form label-position="top" :disabled="busy">
-          <el-form-item label="首页主图"
-            ><UploadImg v-model="form.bannerUrl" width="180px" height="240px"
-              ><template #tip
-                >使用竖版图片；重要文字和人物避开顶部胶囊与底部按钮。未上传时使用默认古风图。</template
-              ></UploadImg
-            ></el-form-item
-          >
-          <el-form-item label="展示名称"
-            ><el-input v-model="form.title" maxlength="60" show-word-limit /><el-switch
-              v-model="form.showTitle"
-              active-text="显示名称"
-          /></el-form-item>
-          <el-form-item label="简短介绍"
-            ><el-input v-model="form.subtitle" maxlength="100" show-word-limit /><el-switch
-              v-model="form.showSubtitle"
-              active-text="显示介绍"
-          /></el-form-item>
-          <el-form-item label="图片上下位置"
-            ><el-slider v-model="form.imagePosition" :min="0" :max="100" /><span class="help"
-              >0 靠上 · 50 居中 · 100 靠下</span
-            ></el-form-item
-          >
-          <el-form-item label="轻微动效"
-            ><el-switch v-model="form.motion" /><span class="help"
-              >关闭后展示静态主图</span
-            ></el-form-item
-          >
-          <el-form-item label="购票按钮"
-            ><el-input v-model="form.buttonText" maxlength="12" show-word-limit
-          /></el-form-item>
-          <el-form-item label="购票入口"
-            ><el-select
-              v-model="form.targetProductId"
-              clearable
-              placeholder="进入本小程序的门票列表"
-              style="width: 100%"
-              ><el-option
-                v-for="p in products.filter((p) => p.enabled)"
-                :key="p.id"
-                :label="p.name"
-                :value="p.id" /></el-select
-            ><span class="help"
-              >指定门票后直接进入选票页；未选择则进入门票列表。</span
-            ></el-form-item
+          <el-form-item label="首页图片">
+            <div class="home-image-field">
+              <UploadImg
+                :model-value="form.bannerUrl"
+                width="140px"
+                height="303px"
+                :image-width="750"
+                :image-height="1624"
+                :file-size="2"
+                :file-type="['image/jpeg', 'image/png']"
+                :disabled="busy"
+                @update:model-value="setBanner"
+                ><template #empty
+                  ><span>上传首页图</span><small>750 × 1624</small></template
+                ></UploadImg
+              >
+              <div class="image-specs">
+                <strong>750 × 1624 像素</strong>
+                <p>JPG / PNG，2MB 以内</p>
+                <p>自动居中铺满，无需调整位置。</p>
+                <small>文字和人物避开顶部及底部按钮区域；未上传时使用默认图。</small>
+              </div>
+            </div>
+          </el-form-item>
+          <el-collapse class="optional-settings"
+            ><el-collapse-item title="文字和购票设置（选填）" name="more">
+              <el-form-item label="展示名称"
+                ><el-input v-model="form.title" maxlength="60" show-word-limit /><el-switch
+                  v-model="form.showTitle"
+                  active-text="显示名称"
+              /></el-form-item>
+              <el-form-item label="简短介绍"
+                ><el-input v-model="form.subtitle" maxlength="100" show-word-limit /><el-switch
+                  v-model="form.showSubtitle"
+                  active-text="显示介绍"
+              /></el-form-item>
+              <el-form-item label="轻微动效"
+                ><el-switch v-model="form.motion" /><span class="help"
+                  >关闭后展示静态主图</span
+                ></el-form-item
+              >
+              <el-form-item label="购票按钮"
+                ><el-input v-model="form.buttonText" maxlength="12" show-word-limit
+              /></el-form-item>
+              <el-form-item label="购票入口"
+                ><el-select
+                  v-model="form.targetProductId"
+                  clearable
+                  placeholder="进入本小程序的门票列表"
+                  style="width: 100%"
+                  ><el-option
+                    v-for="p in products.filter((p) => p.enabled)"
+                    :key="p.id"
+                    :label="p.name"
+                    :value="p.id!" /></el-select
+                ><span class="help"
+                  >指定门票后直接进入选票页；未选择则进入门票列表。</span
+                ></el-form-item
+              >
+            </el-collapse-item></el-collapse
           >
         </el-form>
         <div class="home-actions"
@@ -90,7 +106,7 @@
           ><div class="preview-tabs"
             ><span>首页</span><span>购票</span><span>客服</span><span>我的</span></div
           ></div
-        ><p class="help">预览用于检查布局；真机图片裁切会随屏幕比例略有不同。</p></div
+        ><p class="help">自动适配屏幕，边缘可能有少量裁切。</p></div
       >
     </template>
   </div>
@@ -147,6 +163,10 @@ function accept(data: State) {
   form.value = { ...data.draft }
   saved.value = JSON.stringify(form.value)
   ready.value = true
+}
+function setBanner(url: string) {
+  form.value.bannerUrl = url
+  form.value.imagePosition = 50
 }
 async function load() {
   busy.value = true
@@ -210,8 +230,43 @@ onMounted(load)
 .home-settings {
   display: grid;
   grid-template-columns: minmax(360px, 1fr) 340px;
-  gap: 32px;
+  gap: 24px;
   padding: 8px 0;
+}
+.home-image-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  width: 100%;
+}
+.image-specs {
+  padding-top: 8px;
+  max-width: 260px;
+  color: #829087;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.image-specs strong {
+  color: #244d40;
+  font-size: 16px;
+}
+.image-specs p {
+  margin: 8px 0;
+}
+.image-specs small {
+  display: block;
+  margin-top: 16px;
+  font-size: 12px;
+}
+.home-image-field small {
+  display: block;
+}
+.optional-settings {
+  margin: 4px 0 18px;
+}
+.optional-settings :deep(.el-collapse-item__header) {
+  color: #526c60;
+  font-weight: 500;
 }
 .home-heading,
 .preview-heading {

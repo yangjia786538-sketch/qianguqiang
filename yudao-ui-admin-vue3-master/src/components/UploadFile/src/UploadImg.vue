@@ -76,6 +76,8 @@ const props = defineProps({
   fileType: { type: Array, default: () => ['image/jpeg', 'image/png', 'image/gif'] }, // 图片类型限制 ==> 非必传（默认为 ["image/jpeg", "image/png", "image/gif"]）
   height: { type: String, default: '150px' }, // 组件高度 ==> 非必传（默认为 150px）
   width: { type: String, default: '150px' }, // 组件宽度 ==> 非必传（默认为 150px）
+  imageWidth: { type: Number, default: 0 }, // 指定时校验原图像素宽度
+  imageHeight: { type: Number, default: 0 }, // 指定时校验原图像素高度
   borderradius: { type: String, default: '8px' }, // 组件边框圆角 ==> 非必传（默认为 8px）
   showDelete: { type: Boolean, default: true }, // 是否显示删除按钮
   showBtnText: { type: Boolean, default: true }, // 是否显示按钮文字
@@ -113,13 +115,39 @@ const editImg = () => {
   dom && dom.dispatchEvent(new MouseEvent('click'))
 }
 
-const beforeUpload: UploadProps['beforeUpload'] = (rawFile) => {
-  const imgSize = rawFile.size / 1024 / 1024 < props.fileSize
+const beforeUpload: UploadProps['beforeUpload'] = async (rawFile) => {
+  const imgSize = rawFile.size / 1024 / 1024 <= props.fileSize
   const imgType = props.fileType
   if (!imgType.includes(rawFile.type as FileTypes))
     message.notifyWarning('上传图片不符合所需的格式！')
   if (!imgSize) message.notifyWarning(`上传图片大小不能超过 ${props.fileSize}M！`)
-  return imgType.includes(rawFile.type as FileTypes) && imgSize
+  if (!imgType.includes(rawFile.type as FileTypes) || !imgSize) return false
+  if (!props.imageWidth && !props.imageHeight) return true
+  return new Promise<boolean>((resolve) => {
+    const url = URL.createObjectURL(rawFile)
+    const image = new Image()
+    const finish = (valid: boolean) => {
+      URL.revokeObjectURL(url)
+      resolve(valid)
+    }
+    image.onload = () => {
+      const valid =
+        (!props.imageWidth || image.naturalWidth === props.imageWidth) &&
+        (!props.imageHeight || image.naturalHeight === props.imageHeight)
+      if (!valid) {
+        const required = [props.imageWidth || '不限', props.imageHeight || '不限'].join(' × ')
+        message.notifyWarning(
+          `图片尺寸需为 ${required} 像素，当前为 ${image.naturalWidth} × ${image.naturalHeight} 像素`
+        )
+      }
+      finish(valid)
+    }
+    image.onerror = () => {
+      message.notifyWarning('图片无法读取，请重新选择 JPG 或 PNG 图片')
+      finish(false)
+    }
+    image.src = url
+  })
 }
 
 // 图片上传成功提示
