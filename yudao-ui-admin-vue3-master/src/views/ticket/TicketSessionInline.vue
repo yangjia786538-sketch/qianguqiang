@@ -32,6 +32,23 @@
         /></el-form-item>
       </div>
       <el-alert v-if="error" :title="error" type="error" :closable="false" class="session-error" />
+      <div class="session-stock-batch"
+        ><span>统一库存</span
+        ><el-input-number
+          v-model="uniformStock"
+          :min="1"
+          :max="10000000"
+          :precision="0"
+          :controls="false"
+          placeholder="每票档张数"
+          :disabled="saving || loading"
+        /><span>张 / 票档</span
+        ><el-button
+          :disabled="saving || loading || !rows.length || uniformStock == null"
+          @click="applyUniformStock"
+          >应用到本场全部票档</el-button
+        ></div
+      >
       <el-table v-loading="loading" :data="rows" class="session-prices">
         <el-table-column prop="label" label="票档" min-width="145" />
         <el-table-column label="售价（元）" min-width="235"
@@ -99,6 +116,16 @@ const date = ref(
 const time = ref(props.initialTime || ''),
   cutoff = ref(0),
   rows = ref<Row[]>([])
+const uniformStock = ref<number>()
+function applyUniformStock() {
+  const value = uniformStock.value
+  if (value == null || !Number.isInteger(value) || value < 1 || value > 10000000) {
+    ElMessage.warning('请输入1至10000000之间的整数库存')
+    return
+  }
+  for (const row of rows.value) row.stock = value
+  ElMessage.success(`已填写本场 ${rows.value.length} 个票档库存，保存后生效`)
+}
 const loading = ref(false),
   saving = ref(false),
   error = ref(''),
@@ -247,5 +274,17 @@ small {
     flex-direction: column;
     gap: 4px;
   }
+}
+.session-stock-batch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 12px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.session-stock-batch :deep(.el-input-number) {
+  width: 140px;
 }
 </style>

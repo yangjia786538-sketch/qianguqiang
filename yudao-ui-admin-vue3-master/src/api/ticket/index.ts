@@ -65,6 +65,7 @@ export const addGoodsSession = (data: {
   })
 
 export interface Channel {
+  mapUrl?: string
   id?: number
   name: string
   appid: string
@@ -138,6 +139,7 @@ export const saveSchedules = (data: ScheduleBatch) =>
     inlineBusinessError: true
   })
 export interface TicketOrder {
+  guestMobileFull?: string
   guestNameMasked?: string
   guestMobileMasked?: string
   guestIdMasked?: string

@@ -1,17 +1,19 @@
 <template>
   <view class="login-page">
     <view class="login-card">
-      <text class="login-title">欢迎使用千古情</text>
-      <text class="login-caption">登录后查看订单与取票信息</text>
+      <text class="login-title">登录账户</text>
+      <text class="login-caption">授权手机号后可查看本人订单与现场取票信息</text>
       <!-- #ifdef MP-WEIXIN -->
       <button class="authorize-button" open-type="getPhoneNumber" :loading="busy" :disabled="busy || finished" @getphonenumber="authorizePhone">微信手机号授权登录</button>
       <!-- #endif -->
       <!-- #ifndef MP-WEIXIN -->
-      <text class="preview-tip">请在微信小程序中完成授权登录</text>
+      <view class="preview-box">
+        <text class="preview-tip">请在微信小程序中完成授权登录</text>
+      </view>
       <!-- #endif -->
-      <text class="login-note">手机号用于登录，首次授权将自动创建账号。</text>
+      <text class="login-note">手机号仅用于当前小程序账号登录，首次授权将自动创建账号。</text>
       <text v-if="errorMessage" class="login-error">{{ errorMessage }}</text>
-      <text class="privacy-link" @tap="openGuide('privacy')">信息与隐私说明 ›</text>
+      <text class="privacy-link" @tap="openGuide('privacy')">查看《信息与隐私说明》</text>
     </view>
   </view>
 </template>
@@ -58,15 +60,98 @@ async function authorizePhone(event) {
 </script>
 
 <style scoped>
-.login-page { min-height: 100vh; box-sizing: border-box; background: #f8f2e8; padding: 76rpx 28rpx; }
-.login-card { background: white; border: 1rpx solid #f0ebe7; border-radius: 28rpx; padding: 76rpx 32rpx 48rpx; text-align: center; box-shadow: 0 6rpx 24rpx #511f1c04; }
-.login-title { display: block; font-size: 38rpx; color: #552421; font-weight: 600; line-height: 1.5; }
-.login-caption { display: block; margin-top: 26rpx; font-size: 25rpx; color: #a09285; line-height: 1.7; }
-.authorize-button { margin: 62rpx 0 0; border-radius: 60rpx; background: #7c2827; color: white; font-size: 29rpx; font-weight: 500; line-height: 1.5; padding: 25rpx 12rpx; }
-.authorize-button::after { border: 0; }
-.authorize-button[disabled] { background: #dfa8a5; color: white; }
-.login-note { display: block; margin-top: 30rpx; color: #9d938a; font-size: 23rpx; line-height: 1.8; }
-.privacy-link { display: block; margin-top: 30rpx; color: #9d8168; font-size: 22rpx; line-height: 1.8; }
-.login-error { display: block; margin-top: 24rpx; color: #B74747; font-size: 24rpx; line-height: 1.7; }
-.preview-tip { display: block; color: #9d8168; font-size: 27rpx; margin-top: 62rpx; }
+.login-page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  background: #F5F6F7;
+  padding: 64rpx 28rpx calc(48rpx + env(safe-area-inset-bottom));
+}
+
+.login-card {
+  background: #FFFFFF;
+  border-radius: 24rpx;
+  padding: 72rpx 40rpx 56rpx;
+  text-align: center;
+  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.03);
+}
+
+.login-title {
+  display: block;
+  font-size: 38rpx;
+  color: #1D2129;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.login-caption {
+  display: block;
+  margin-top: 16rpx;
+  font-size: 25rpx;
+  color: #86909C;
+  line-height: 1.6;
+}
+
+.authorize-button {
+  margin: 56rpx 0 0;
+  height: 88rpx;
+  line-height: 88rpx;
+  padding: 0 24rpx;
+  border-radius: 44rpx;
+  background: #B32424;
+  color: #FFFFFF;
+  font-size: 29rpx;
+  font-weight: 500;
+}
+
+.authorize-button::after {
+  border: 0;
+}
+
+.authorize-button:active {
+  background: #961D1D;
+}
+
+.authorize-button[disabled] {
+  opacity: 0.45;
+}
+
+.preview-box {
+  margin-top: 48rpx;
+  padding: 24rpx 20rpx;
+  border-radius: 14rpx;
+  background: #F5F6F7;
+}
+
+.preview-tip {
+  display: block;
+  color: #4E5969;
+  font-size: 25rpx;
+}
+
+.login-note {
+  display: block;
+  margin-top: 28rpx;
+  color: #86909C;
+  font-size: 22rpx;
+  line-height: 1.7;
+}
+
+.login-error {
+  display: block;
+  margin-top: 20rpx;
+  padding: 14rpx 20rpx;
+  border-radius: 12rpx;
+  background: #FDF2F2;
+  color: #B32424;
+  font-size: 23rpx;
+  line-height: 1.6;
+}
+
+.privacy-link {
+  display: inline-block;
+  margin-top: 28rpx;
+  color: #B32424;
+  font-size: 23rpx;
+  padding: 8rpx 16rpx;
+}
 </style>

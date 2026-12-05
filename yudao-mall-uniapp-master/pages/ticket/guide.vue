@@ -1,4 +1,16 @@
-<template><view class="page"><view class="guide-heading"><text class="eyebrow">BEFORE YOUR JOURNEY</text><text class="page-heading">{{ selected.title }}</text><text class="muted">让每一步出发，都心中有数</text></view><view v-for="(item, index) in selected.items" :key="item.title" class="card guide-card"><text class="guide-number">0{{ index + 1 }}</text><text class="guide-title">{{ item.title }}</text><text class="guide-text">{{ item.text }}</text></view><button class="primary" @tap="openSupport">还有疑问？联系客服</button></view></template>
+<template>
+  <view class="page guide-page">
+    <view class="guide-heading">
+      <text class="page-heading">{{ selected.title }}</text>
+      <text class="guide-sub">请仔细阅读以下说明，便于顺利预订与取票</text>
+    </view>
+    <view v-for="(item, index) in selected.items" :key="item.title" class="card guide-card">
+      <text class="guide-title">{{ index + 1 }}. {{ item.title }}</text>
+      <text class="guide-text">{{ item.text }}</text>
+    </view>
+    <button class="primary guide-cta" @tap="openSupport">还有疑问？联系客服</button>
+  </view>
+</template>
 <script setup>
 import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
@@ -27,5 +39,46 @@ const selected = computed(() => guides[section.value] || guides.booking);
 onLoad(params => { section.value = params.section || 'booking'; uni.setNavigationBarTitle({ title: selected.value.title }); });
 </script>
 <style scoped>
-.guide-heading { padding: 24rpx 0 34rpx; }.page-heading { margin: 18rpx 0 14rpx; }.guide-card { padding: 30rpx; position: relative; }.guide-number { color: #dfd3c9; font-size: 42rpx; position: absolute; top: 18rpx; right: 24rpx; font-weight: 600; }.guide-title { display: block; font-size: 30rpx; font-weight: 600; margin: 5rpx 55rpx 20rpx 0; }.guide-text { font-size: 25rpx; line-height: 1.95; color: #8f7d6d; }.primary { margin-top: 30rpx; }
+.guide-page.page {
+  padding: 24rpx 24rpx calc(56rpx + env(safe-area-inset-bottom));
+}
+
+.guide-heading {
+  padding: 8rpx 8rpx 24rpx;
+}
+
+.guide-sub {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #86909C;
+  line-height: 1.5;
+}
+
+.guide-card {
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+}
+
+.guide-title {
+  display: block;
+  font-size: 29rpx;
+  font-weight: 600;
+  color: #1D2129;
+  line-height: 1.4;
+  margin-bottom: 12rpx;
+}
+
+.guide-text {
+  display: block;
+  font-size: 25rpx;
+  line-height: 1.8;
+  color: #4E5969;
+}
+
+.guide-cta {
+  margin-top: 28rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+}
 </style>

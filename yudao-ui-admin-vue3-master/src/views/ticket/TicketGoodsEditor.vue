@@ -87,7 +87,7 @@
               >
               <el-form-item v-if="!simple" label="库存"
                 ><div class="field-summary"
-                  >{{ rows.length ? `基准库存合计 ${totalStock} 份` : '设置规格后自动汇总'
+                  >{{ rows.length ? `基准库存合计 ${totalStock} 张` : '设置规格后自动汇总'
                   }}<span v-if="rows.length" class="summary-note">实际余票见价格日历</span></div
                 ></el-form-item
               >
@@ -367,8 +367,41 @@
                   </el-table> </div
                 ><div class="stock-panel"
                   ><div class="inventory-heading"><h4>场次库存</h4><p>按每天、每场分别计算</p></div>
-                  <el-table :data="rows" row-key="key" class="sku-table" max-height="350"
-                    ><el-table-column
+                  <div class="inventory-batch"
+                    ><span>统一设置库存</span
+                    ><el-input-number
+                      v-model="batchStock"
+                      :min="0"
+                      :max="10000000"
+                      :precision="0"
+                      :controls="false"
+                      placeholder="每个票档张数"
+                      :disabled="!!model.id && !applySchedule"
+                    /><span>张 / 每天每场每票档</span
+                    ><el-button
+                      type="primary"
+                      plain
+                      :disabled="
+                        batchStock == null || !rows.length || (!!model.id && !applySchedule)
+                      "
+                      @click="batch('stock')"
+                      >{{ selected.length ? '应用到勾选票档' : '应用到全部可售票档' }}</el-button
+                    ></div
+                  >
+                  <p class="table-note"
+                    >{{
+                      selected.length
+                        ? `已勾选 ${selected.length} 个票档`
+                        : `未勾选时应用到全部可售票档`
+                    }}；保存后应用到所选日期的对应场次。各票档独立计算，不是共享总库存。</p
+                  >
+                  <el-table
+                    :data="rows"
+                    row-key="key"
+                    class="sku-table"
+                    max-height="350"
+                    @selection-change="selectionChange"
+                    ><el-table-column type="selection" width="42" /><el-table-column
                       v-for="(d, i) in model.dimensions"
                       :key="d.name"
                       :label="
@@ -562,22 +595,6 @@
     @close="detailRow = undefined"
     ><el-form v-if="detailRow" label-position="top"
       ><p>{{ detailRow.values.join(' / ') }}</p
-      ><el-form-item label="销售单位"
-        ><el-radio-group v-model="detailRow.unit"
-          ><el-radio value="张">张</el-radio><el-radio value="套">套</el-radio></el-radio-group
-        ></el-form-item
-      ><el-form-item label="包含成人人数"
-        ><el-input-number
-          v-model="detailRow.adultCount"
-          :min="0"
-          :max="20"
-          :precision="0" /></el-form-item
-      ><el-form-item label="包含优待游客人数"
-        ><el-input-number
-          v-model="detailRow.discountCount"
-          :min="0"
-          :max="20"
-          :precision="0" /></el-form-item
       ><el-form-item label="优待条件及凭证要求"
         ><el-input
           v-model="detailRow.eligibility"
@@ -963,12 +980,29 @@ function batch(kind: 'price' | 'stock') {
     ElMessage.warning('请先开启更新排期并选择日期')
     return
   }
-  for (const row of selected.value) {
-    if (kind === 'price') row.yuan = batchPrice.value!
-    else row.stock = batchStock.value!
+  const value = kind === 'stock' ? batchStock.value : batchPrice.value
+  if (
+    value == null ||
+    !Number.isFinite(value) ||
+    (kind === 'stock' ? !Number.isInteger(value) || value < 0 || value > 10000000 : value <= 0)
+  ) {
+    ElMessage.warning(kind === 'stock' ? '请输入0至10000000之间的整数库存' : '请输入有效价格')
+    return
   }
-  ElMessage.success(`已更新 ${selected.value.length} 个组合，保存商品后生效`)
+  const targets = selected.value.length
+    ? selected.value.filter((row) => rows.value.includes(row))
+    : rows.value.filter((row) => row.enabled)
+  if (!targets.length) {
+    ElMessage.warning('请先添加并启用票档')
+    return
+  }
+  for (const row of targets) {
+    if (kind === 'price') row.yuan = value
+    else row.stock = value
+  }
+  ElMessage.success(`已设置 ${targets.length} 个票档，保存后生效`)
 }
+
 function validate(target: number, requireBasics = true) {
   if (requireBasics && target >= 1 && (!model.name.trim() || !model.description.trim()))
     return '请填写商品名称和购票说明'
@@ -1068,6 +1102,11 @@ async function save(enabled: boolean) {
     return
   }
   if (busy.value) return
+  for (const row of rows.value) {
+    row.unit = '张'
+    row.adultCount = row.discountCount > 0 ? 0 : 1
+    row.discountCount = row.discountCount > 0 ? 1 : 0
+  }
   error.value =
     !model.name.trim() || !model.description.trim()
       ? '请填写商品名称和购票说明后保存'
@@ -1139,7 +1178,7 @@ function openCalendar(row: Row) {
     stock: row.stock,
     scheduled: true,
     enabled: row.enabled,
-    unit: row.unit
+    unit: '张'
   }
 }
 defineExpose({ close })
@@ -2496,5 +2535,17 @@ defineExpose({ close })
   .editor-progress {
     display: none;
   }
+}
+.inventory-batch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.inventory-batch :deep(.el-input-number) {
+  width: 140px;
 }
 </style>

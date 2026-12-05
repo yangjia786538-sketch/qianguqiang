@@ -2,7 +2,7 @@
   <div class="visitor-info">
     <template v-if="full">
       <span>{{ full.name }}</span>
-      <small>{{ full.mobile }}</small>
+      <small v-if="!hideMobile">{{ full.mobile }}</small>
       <small>{{ full.idCard }}</small>
     </template>
     <span v-else-if="loading">正在读取游客信息…</span>
@@ -12,7 +12,7 @@
     >
     <template v-else
       ><span>{{ name || '未登记游客信息' }}</span
-      ><small v-if="mobile">{{ mobile }}</small
+      ><small v-if="mobile && !hideMobile">{{ mobile }}</small
       ><small v-if="idCard">{{ idCard }}</small></template
     >
   </div>
@@ -26,8 +26,10 @@ const props = defineProps<{
   name?: string
   mobile?: string
   idCard?: string
+  hideMobile?: boolean
   purpose?: string
 }>()
+const emit = defineEmits<{ loaded: [guest: { name: string; mobile: string; idCard: string }] }>()
 const loading = ref(false),
   failed = ref(false)
 const full = ref<{ name: string; mobile: string; idCard: string }>()
@@ -44,7 +46,10 @@ async function load() {
       id: props.orderId,
       purpose: props.purpose || '后台订单管理展示游客信息'
     })
-    if (key === request) full.value = result
+    if (key === request) {
+      full.value = result
+      emit('loaded', result)
+    }
   } catch {
     if (key === request) failed.value = true
   } finally {

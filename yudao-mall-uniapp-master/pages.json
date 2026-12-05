@@ -5,11 +5,11 @@
       "style": {
         "navigationBarTitleText": "千古情",
         "navigationBarTextStyle": "white",
-        "navigationBarBackgroundColor": "#f8f2e8",
+        "navigationBarBackgroundColor": "#1A0B0D",
         "enablePullDownRefresh": false,
         "navigationStyle": "custom",
         "disableScroll": true,
-        "backgroundColor": "#35090e"
+        "backgroundColor": "#1A0B0D"
       }
     },
     {
@@ -17,17 +17,19 @@
       "style": {
         "navigationBarTitleText": "门票预订",
         "enablePullDownRefresh": true,
-        "navigationBarBackgroundColor": "#f8f2e8",
-        "navigationBarTextStyle": "black"
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#F5F6F7"
       }
     },
     {
       "path": "pages/ticket/support",
       "style": {
-        "navigationBarTitleText": "专属客服",
+        "navigationBarTitleText": "联系客服",
         "enablePullDownRefresh": true,
-        "navigationBarBackgroundColor": "#f8f2e8",
-        "navigationBarTextStyle": "black"
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#F5F6F7"
       }
     },
     {
@@ -35,8 +37,9 @@
       "style": {
         "navigationBarTitleText": "我的",
         "navigationBarTextStyle": "black",
-        "navigationBarBackgroundColor": "#f8f5ef",
-        "enablePullDownRefresh": true
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "enablePullDownRefresh": true,
+        "backgroundColor": "#F5F6F7"
       }
     },
     {
@@ -44,8 +47,9 @@
       "style": {
         "navigationBarTitleText": "登录账户",
         "navigationBarTextStyle": "black",
-        "navigationBarBackgroundColor": "#f8f2e8",
-        "enablePullDownRefresh": false
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "enablePullDownRefresh": false,
+        "backgroundColor": "#F5F6F7"
       }
     },
     {
@@ -53,8 +57,9 @@
       "style": {
         "navigationBarTitleText": "门票预订",
         "enablePullDownRefresh": false,
-        "navigationBarBackgroundColor": "#f8f4ee",
-        "navigationBarTextStyle": "black"
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#F5F6F7"
       }
     },
     {
@@ -62,17 +67,19 @@
       "style": {
         "navigationBarTitleText": "我的订单",
         "enablePullDownRefresh": true,
-        "navigationBarBackgroundColor": "#f8f2e8",
-        "navigationBarTextStyle": "black"
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#F5F6F7"
       }
     },
     {
       "path": "pages/ticket/order",
       "style": {
-        "navigationBarTitleText": "订单与取票",
+        "navigationBarTitleText": "订单详情",
         "enablePullDownRefresh": false,
-        "navigationBarBackgroundColor": "#f8f2e8",
-        "navigationBarTextStyle": "black"
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#F5F6F7"
       }
     },
     {
@@ -80,30 +87,32 @@
       "style": {
         "navigationBarTitleText": "出行指南",
         "enablePullDownRefresh": false,
-        "navigationBarBackgroundColor": "#f8f2e8",
-        "navigationBarTextStyle": "black"
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#F5F6F7"
       }
     },
     {
       "path": "pages/ticket/confirm",
       "style": {
         "navigationBarTitleText": "确认订单",
-        "navigationBarBackgroundColor": "#f8f2e8",
-        "navigationBarTextStyle": "black"
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#F5F6F7"
       }
     }
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "千古情",
-    "navigationBarBackgroundColor": "#f8f2e8",
-    "backgroundColor": "#f8f2e8"
+    "navigationBarBackgroundColor": "#FFFFFF",
+    "backgroundColor": "#F5F6F7"
   },
   "tabBar": {
-    "color": "#aa9b88",
-    "selectedColor": "#873b32",
+    "color": "#86909C",
+    "selectedColor": "#B32424",
     "borderStyle": "white",
-    "backgroundColor": "#fffcf8",
+    "backgroundColor": "#FFFFFF",
     "list": [
       {
         "pagePath": "pages/ticket/home",

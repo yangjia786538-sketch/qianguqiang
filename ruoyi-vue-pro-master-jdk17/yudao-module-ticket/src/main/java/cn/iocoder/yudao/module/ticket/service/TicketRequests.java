@@ -11,7 +11,12 @@ public final class TicketRequests {
             @Size(max=100) @Pattern(regexp="^$|QGQ_WX_SECRET_[A-Z0-9_]+") String secretEnv,
             @Size(max=64) String payAppKey,
             @Size(max=500) @Pattern(regexp=IMAGE_URL) String bannerUrl,
-            @Pattern(regexp="#[0-9a-fA-F]{6}") String themeColor, @NotNull Boolean enabled) { }
+            @Pattern(regexp="#[0-9a-fA-F]{6}") String themeColor, @NotNull Boolean enabled,
+            @Size(max=500) @Pattern(regexp=IMAGE_URL) String mapUrl) {
+        public Channel(Long id,String name,String appid,String secretEnv,String payAppKey,String bannerUrl,String themeColor,Boolean enabled) {
+            this(id,name,appid,secretEnv,payAppKey,bannerUrl,themeColor,enabled,null);
+        }
+    }
 
     public record Product(Long id, @NotNull Long channelId, @NotBlank @Size(max=80) String name,
             @Size(max=500) @Pattern(regexp=IMAGE_URL) String coverUrl,

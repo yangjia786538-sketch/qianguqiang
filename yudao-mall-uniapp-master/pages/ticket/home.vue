@@ -2,13 +2,13 @@
   <view class="home-page" :class="{'still-home':!home.motion}">
     <view class="stage-art-frame"><image class="stage-art" :src="imageFailed || !home.bannerUrl ? defaultPoster : home.bannerUrl" :style="imageStyle" mode="aspectFill" aria-hidden="true" @load="imageLoaded" @error="imageFailed=true" /></view>
     <view class="stage-shade" />
-    <view v-if="home.showTitle" class="stage-header" :style="{ paddingTop: topInset + 'px' }"><text>{{ home.title }}</text></view>
+    <view v-if="home.showTitle" class="stage-header" :style="{ paddingTop: topInset + 'px' }"><view class="brand-pill"><text class="brand-text">{{ home.title }}</text></view></view>
     <view class="stage-mist mist-one" /><view class="stage-mist mist-two" />
     <view class="stage-glow" />
     <view class="embers" aria-hidden="true"><view v-for="n in 9" :key="n" class="ember" :style="{ left: (9 + n * 9) + '%', animationDelay: (-n * 1.7) + 's', animationDuration: (8 + n % 4) + 's' }" /></view>
     <view class="stage-action">
       <text v-if="home.showSubtitle" class="stage-caption">{{ home.subtitle }}</text>
-      <button class="purchase-entry" :loading="opening" :disabled="opening" aria-label="购买门票" @tap="purchase"><text>{{ home.buttonText }}</text><text class="purchase-arrow">⟶</text></button>
+      <button class="purchase-entry" :loading="opening" :disabled="opening" aria-label="购买门票" @tap="purchase"><text class="purchase-label">{{ home.buttonText }}</text><text class="purchase-arrow">→</text></button>
     </view>
     <!-- #ifdef H5 -->
     <TicketNav current="home" />
@@ -52,32 +52,170 @@ function purchase() {
 }
 </script>
 <style scoped>
-.home-page { position:relative; height:100vh; height:100dvh; min-height:0; overflow:hidden; background:#35090e; color:#f9e5b9; }
-.stage-art-frame { position:absolute;inset:0;overflow:hidden;animation:stage-breathe 16s ease-in-out infinite alternate; }
-.stage-art { position:absolute;left:0;top:0;width:100%;height:100%; }
-.still-home .stage-art-frame,.still-home .stage-mist,.still-home .stage-glow,.still-home .ember { animation:none; }
-.still-home .stage-mist,.still-home .stage-glow,.still-home .embers { display:none; }
-.stage-shade { position:absolute; inset:0; background:linear-gradient(180deg,#21090d2b 0%,transparent 15%,transparent 73%,#35090e80 86%,#35090e 100%); pointer-events:none; }
-.stage-header { position:absolute; z-index:2; top:0; left:0; right:0; padding-left:36rpx; padding-bottom:20rpx; font-size:30rpx; color:#fff3dc; letter-spacing:2rpx; text-shadow:0 2rpx 10rpx #29070b; box-sizing:content-box; }
-.stage-header text { display:block; padding-top:18rpx; }
-.stage-action { position:absolute; z-index:3; left:46rpx; right:46rpx; bottom:32rpx; text-align:center; }
-.stage-caption { display:block; font-family:'Songti SC','STSong','SimSun',serif; font-size:29rpx; letter-spacing:5rpx; margin-bottom:38rpx; color:#f4dfb3; text-shadow:0 2rpx 12rpx #35090e; }
-.purchase-entry { display:flex; align-items:center; justify-content:center; gap:26rpx; width:100%; height:102rpx; line-height:102rpx; border:1rpx solid #ffe5a8; border-radius:60rpx; background:linear-gradient(105deg,#d9ad61,#f8e1a2 46%,#d9ad61); color:#4b1017; box-shadow:0 8rpx 36rpx #12040840,inset 0 2rpx 0 #fff2c5; font-family:'Songti SC','STSong','SimSun',serif; font-size:38rpx; font-weight:600; letter-spacing:7rpx; }
-.purchase-entry:active { transform:translateY(2rpx); filter:brightness(.96); }
-.purchase-entry[disabled] { color:#4b1017; opacity:.8; }
-.purchase-arrow { font-family:serif; font-size:45rpx; font-weight:400; letter-spacing:0; }
-.stage-mist { position:absolute; pointer-events:none; width:150%; height:18%; left:-25%; top:60%; border-radius:50%; background:radial-gradient(ellipse,#f9c68e20 0%,#eeb1760c 40%,transparent 72%); animation:mist-drift 15s ease-in-out infinite alternate; }
-.mist-two { top:68%; opacity:.6; animation-delay:-8s; animation-duration:21s; }
-.stage-glow { position:absolute; pointer-events:none; top:53%; left:5%; width:90%; height:25%; background:radial-gradient(ellipse,#efb95e16,transparent 65%); animation:lantern-glow 6s ease-in-out infinite alternate; }
-.embers { position:absolute; pointer-events:none; left:0; right:0; top:40%; bottom:20%; overflow:hidden; }
-.ember { position:absolute; bottom:-8px; width:3rpx; height:3rpx; background:#ffe0a1; border-radius:50%; opacity:0; box-shadow:0 0 8rpx #f8c56d; animation:ember-rise 10s linear infinite; }
-@keyframes stage-breathe { from { transform:scale(1.015); } to { transform:scale(1.045); } }
-@keyframes mist-drift { from { transform:translateX(-5%); opacity:.35; } to { transform:translateX(8%); opacity:.8; } }
-@keyframes lantern-glow { from { opacity:.35; } to { opacity:.85; } }
-@keyframes ember-rise { 0% { transform:translate(0,0); opacity:0; } 18% { opacity:.65; } 75% { opacity:.35; } 100% { transform:translate(-30rpx,-280rpx); opacity:0; } }
-@media(prefers-reduced-motion:reduce) { .stage-art-frame,.stage-mist,.stage-glow,.ember { animation:none; } }
-@media(max-height:600px) { .home-page { min-height:0; } .stage-caption { margin-bottom:20rpx; font-size:25rpx; } .stage-action { bottom:24rpx; } .purchase-entry { height:88rpx; line-height:88rpx; } }
+.home-page {
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: #1A0B0D;
+  color: #FFFFFF;
+}
+
+.stage-art-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  animation: stage-breathe 20s ease-in-out infinite alternate;
+}
+
+.stage-art {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.still-home .stage-art-frame,
+.still-home .stage-mist,
+.still-home .stage-glow,
+.still-home .ember {
+  animation: none;
+}
+
+.still-home .stage-mist,
+.still-home .stage-glow,
+.still-home .embers {
+  display: none;
+}
+
+.stage-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.36) 0%,
+    rgba(0, 0, 0, 0) 20%,
+    rgba(0, 0, 0, 0) 64%,
+    rgba(0, 0, 0, 0.72) 100%
+  );
+  pointer-events: none;
+}
+
+.stage-header {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding-left: 28rpx;
+  padding-right: 220rpx;
+  box-sizing: border-box;
+}
+
+.brand-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 12rpx;
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(10px);
+}
+
+.brand-text {
+  font-size: 26rpx;
+  font-weight: 500;
+  color: #FFFFFF;
+  letter-spacing: 2rpx;
+  line-height: 1.25;
+}
+
+.stage-action {
+  position: absolute;
+  z-index: 3;
+  left: 48rpx;
+  right: 48rpx;
+  bottom: 48rpx;
+  text-align: center;
+}
+
+.stage-caption {
+  display: block;
+  font-size: 26rpx;
+  font-weight: 400;
+  letter-spacing: 4rpx;
+  margin-bottom: 28rpx;
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.45);
+}
+
+.purchase-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  width: 100%;
+  height: 92rpx;
+  line-height: 92rpx;
+  margin: 0;
+  padding: 0 32rpx;
+  box-sizing: border-box;
+  border-radius: 46rpx;
+  background: #FFFFFF;
+  color: #1D2129;
+  box-shadow: 0 10rpx 28rpx rgba(0, 0, 0, 0.22);
+}
+
+.purchase-label {
+  font-size: 31rpx;
+  font-weight: 600;
+  letter-spacing: 3rpx;
+}
+
+.purchase-arrow {
+  font-size: 30rpx;
+  font-weight: 400;
+}
+
+.purchase-entry:active {
+  opacity: 0.92;
+}
+
+.purchase-entry[disabled] {
+  color: #1D2129;
+  opacity: 0.7;
+}
+
+.stage-mist,
+.stage-glow,
+.embers {
+  display: none;
+}
+
+@keyframes stage-breathe {
+  from { transform: scale(1.0); }
+  to { transform: scale(1.03); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-art-frame {
+    animation: none;
+  }
+}
+
+@media (max-height: 600px) {
+  .home-page { min-height: 0; }
+  .stage-caption { margin-bottom: 18rpx; font-size: 24rpx; }
+  .stage-action { bottom: 28rpx; }
+  .purchase-entry { height: 84rpx; line-height: 84rpx; }
+}
+
 /* #ifdef H5 */
-.home-page { height:calc(100vh - 110rpx - env(safe-area-inset-bottom)); height:calc(100dvh - 110rpx - env(safe-area-inset-bottom)); }
+.home-page {
+  height: calc(100vh - 108rpx - env(safe-area-inset-bottom));
+  height: calc(100dvh - 108rpx - env(safe-area-inset-bottom));
+}
 /* #endif */
 </style>

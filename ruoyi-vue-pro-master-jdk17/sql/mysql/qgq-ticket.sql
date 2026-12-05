@@ -3,7 +3,7 @@
 CREATE TABLE IF NOT EXISTS ticket_channel (
  id BIGINT NOT NULL AUTO_INCREMENT, tenant_id BIGINT NOT NULL,
  name VARCHAR(60) NOT NULL, appid VARCHAR(32) NOT NULL, secret_env VARCHAR(100) NOT NULL,
- pay_app_key VARCHAR(64) NOT NULL, banner_url VARCHAR(500) NOT NULL DEFAULT '',
+ pay_app_key VARCHAR(64) NOT NULL, banner_url VARCHAR(500) NOT NULL DEFAULT '', map_url VARCHAR(500) NOT NULL DEFAULT '',
  theme_color VARCHAR(7) NOT NULL DEFAULT '#A52A2A', enabled BOOLEAN NOT NULL DEFAULT FALSE,
  PRIMARY KEY(id), UNIQUE KEY uk_channel_appid(appid), UNIQUE KEY uk_channel_tenant(tenant_id,id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

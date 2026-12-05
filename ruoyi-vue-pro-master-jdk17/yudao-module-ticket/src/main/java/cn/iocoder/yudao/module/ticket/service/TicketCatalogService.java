@@ -18,7 +18,7 @@ public class TicketCatalogService {
         long id = number(channel,"id");
         Map<String,Object> result = new LinkedHashMap<>();
         result.put("channel", Map.of("name",string(channel,"name"),"appid",appid,
-                "bannerUrl",string(channel,"bannerUrl"),"themeColor",string(channel,"themeColor")));
+                "bannerUrl",string(channel,"bannerUrl"),"themeColor",string(channel,"themeColor"),"mapUrl",string(channel,"mapUrl")));
         if(home!=null) result.put("home",home.published(channel));
         result.put("today",TicketScheduleService.now().toLocalDate().toString());
         result.put("simulatedPayment",paymentBinding.isSimulated());
@@ -29,7 +29,7 @@ public class TicketCatalogService {
         return result;
     }
     public List<Map<String,Object>> channels() {
-        return db.list("SELECT id,name,appid,secret_env,pay_app_key,banner_url,theme_color,enabled FROM ticket_channel WHERE tenant_id=? ORDER BY id DESC",db.tenant());
+        return db.list("SELECT id,name,appid,secret_env,pay_app_key,banner_url,theme_color,map_url,enabled FROM ticket_channel WHERE tenant_id=? ORDER BY id DESC",db.tenant());
     }
     public Map<String,Object> paymentMode() { return Map.of("simulated",paymentBinding.isSimulated()); }
     @Transactional(rollbackFor=Exception.class)
@@ -41,10 +41,12 @@ public class TicketCatalogService {
         if(secretEnv==null || secretEnv.isBlank()) secretEnv="QGQ_WX_SECRET_"+r.appid().toUpperCase(Locale.ROOT);
         String priorKey=old==null ? r.payAppKey() : string(old,"payAppKey");
         String payAppKey=paymentBinding.resolve(r.appid(),priorKey,Boolean.TRUE.equals(r.enabled()));
-        if (r.id()==null) return db.insert("INSERT INTO ticket_channel(tenant_id,name,appid,secret_env,pay_app_key,banner_url,theme_color,enabled) VALUES(?,?,?,?,?,?,?,?)",
+        if (r.id()==null) { long created=db.insert("INSERT INTO ticket_channel(tenant_id,name,appid,secret_env,pay_app_key,banner_url,theme_color,enabled) VALUES(?,?,?,?,?,?,?,?)",
                 db.tenant(),r.name(),r.appid(),secretEnv,payAppKey,Objects.toString(r.bannerUrl(),""),Objects.toString(r.themeColor(),"#A52A2A"),r.enabled());
+            if(r.mapUrl()!=null) db.update("UPDATE ticket_channel SET map_url=? WHERE tenant_id=? AND id=?",r.mapUrl(),db.tenant(),created); return created; }
         db.update("UPDATE ticket_channel SET name=?,secret_env=?,pay_app_key=?,banner_url=?,theme_color=?,enabled=? WHERE tenant_id=? AND id=?",
                 r.name(),secretEnv,payAppKey,Objects.toString(r.bannerUrl(),""),Objects.toString(r.themeColor(),"#A52A2A"),r.enabled(),db.tenant(),r.id());
+        if(r.mapUrl()!=null) db.update("UPDATE ticket_channel SET map_url=? WHERE tenant_id=? AND id=?",r.mapUrl(),db.tenant(),r.id());
         return r.id();
     }
     public List<Map<String,Object>> products(long channelId) {

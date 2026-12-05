@@ -1,7 +1,12 @@
 <template>
   <div
     class="ticket-workbench"
-    :class="{ 'editor-active': goodsEditing && tab === 'products', 'compact-overview': isOverview }"
+    :class="{
+      'editor-active': goodsEditing && tab === 'products',
+      'compact-overview': isOverview,
+      'business-compact': !isOverview && !(goodsEditing && tab === 'products'),
+      'orders-active': tab === 'orders' && !isOverview
+    }"
   >
     <el-alert
       v-if="paymentModeLoaded && simulatedPayment"
@@ -15,19 +20,7 @@
       ><el-button link @click="loadPaymentMode">重新读取支付模式</el-button></el-alert
     >
     <div v-if="canConfigure && !isOverview" class="workspace-breadcrumb">
-      <el-button :icon="ArrowLeft" :disabled="saving" @click="showApps">返回我的小程序</el-button>
-      <span>我的小程序</span><ArrowRight /><strong>{{
-        selectedChannel?.name ||
-        {
-          home: '首页设置',
-          products: '门票商品',
-          calendar: '价格日历',
-          supports: '客服设置',
-          orders: '订单管理',
-          refunds: '退款管理'
-        }[tab] ||
-        '票务管理'
-      }}</strong>
+      <el-button :icon="ArrowLeft" :disabled="saving" @click="showApps">返回小程序</el-button>
     </div>
     <div v-if="isOverview" class="ticket-header compact-app-header">
       <div class="app-title-line"
@@ -36,7 +29,8 @@
         ><span>待启用 {{ channels.filter((c) => !c.enabled).length }}</span></div
       >
       <div class="header-actions"
-        ><el-button v-hasPermi="['ticket:order:query']" @click="showAllUsers">用户管理</el-button><el-button @click="showAllOrders">全部订单</el-button
+        ><el-button v-hasPermi="['ticket:order:query']" @click="showAllUsers">用户管理</el-button
+        ><el-button @click="showAllOrders">全部订单</el-button
         ><el-button
           v-hasPermi="['ticket:config:update']"
           type="primary"
@@ -62,7 +56,13 @@
           style="width: 260px"
           @change="
             (id) =>
-              id ? manageChannel(id, tab) : tab === 'refunds' ? showAllRefunds() : tab === 'users' ? showAllUsers() : showAllOrders()
+              id
+                ? manageChannel(id, tab)
+                : tab === 'refunds'
+                  ? showAllRefunds()
+                  : tab === 'users'
+                    ? showAllUsers()
+                    : showAllOrders()
           "
         >
           <el-option v-for="c in channels" :key="c.id" :label="c.name" :value="c.id!" />
@@ -281,16 +281,21 @@
             </el-table></template
           >
         </el-tab-pane>
-        <el-tab-pane v-if="!isOverview && checkPermi(['ticket:order:query'])" label="用户管理" name="users"><TicketUserPanel v-if="tab === 'users'" :channel-id="channelId" /></el-tab-pane>
+        <el-tab-pane
+          v-if="!isOverview && checkPermi(['ticket:order:query'])"
+          label="用户管理"
+          name="users"
+          ><TicketUserPanel v-if="tab === 'users'" :channel-id="channelId"
+        /></el-tab-pane>
         <el-tab-pane v-if="!isOverview" label="订单与取票" name="orders">
           <div class="section-heading"
             ><div
               ><h2>{{ selectedChannel ? selectedChannel.name + '的订单' : '全部小程序的订单' }}</h2
-              ><p>游客来取票时，输入取票信息后六位，找到订单并核对，再确认交票。</p></div
+              ><p>按取票尾号查单，核对游客与场次后交票。</p></div
             ></div
           >
-          <el-form inline @submit.prevent="searchOrders">
-            <el-form-item label="游客提供的是">
+          <el-form class="order-filters" inline @submit.prevent="searchOrders">
+            <el-form-item label="取票查询">
               <el-select
                 v-model="pickupType"
                 clearable
@@ -307,14 +312,14 @@
               ><el-input
                 v-model="suffix"
                 maxlength="6"
-                placeholder="输入后六位，如 001234"
+                placeholder="输入取票信息后六位"
                 clearable
                 @keyup.enter="searchOrders"
             /></el-form-item>
             <el-form-item
               ><el-button type="primary" :loading="loading" @click="searchOrders"
                 >查找订单</el-button
-              ><el-button @click="resetSearch">清空条件</el-button></el-form-item
+              ><el-button @click="resetSearch">重置</el-button></el-form-item
             >
           </el-form>
           <el-alert
@@ -338,73 +343,63 @@
                 }}</p></div
               ></template
             >
-            <el-table-column v-if="canConfigure" label="来源小程序" min-width="160" fixed="left"
+            <el-table-column v-if="canConfigure && !selectedChannel" label="来源" width="115"
               ><template #default="{ row }"
                 ><el-tag effect="plain">{{ channelName(row.channelId) }}</el-tag></template
               ></el-table-column
             >
-            <el-table-column label="订单号" prop="id" min-width="210" show-overflow-tooltip />
-            <el-table-column label="票 / 场次" min-width="180"
+            <el-table-column
+              label="订单号"
+              prop="id"
+              width="170"
+              class-name="order-id-cell"
+              show-overflow-tooltip
+            />
+            <el-table-column label="门票 / 场次" min-width="220" class-name="order-product-cell"
               ><template #default="{ row }"
                 >{{ row.productName }}<br /><small>{{ row.sessionLabel }}</small></template
               ></el-table-column
             >
-            <el-table-column label="数量" width="85"
+            <el-table-column label="金额 / 数量" width="125"
               ><template #default="{ row }"
-                >{{ row.quantity }} {{ row.unit || '张' }}</template
+                ><strong class="order-amount">¥{{ money(row.amount) }}</strong
+                ><span class="order-quantity" :class="{ 'multiple-tickets': row.quantity > 1 }"
+                  >{{ row.quantity }}张</span
+                ><small class="order-meta">{{
+                  row.simulatedPayment ? '模拟支付' : '微信支付'
+                }}</small></template
               ></el-table-column
             >
-            <el-table-column label="支付方式" width="125"
-              ><template #default="{ row }"
-                ><el-tag :type="row.simulatedPayment ? 'warning' : 'success'">{{
-                  row.simulatedPayment ? '模拟 · 未扣款' : '微信支付'
-                }}</el-tag></template
-              ></el-table-column
-            >
-            <el-table-column label="订单金额" width="100"
-              ><template #default="{ row }">¥{{ money(row.amount) }}</template></el-table-column
-            >
-            <el-table-column label="取票人" min-width="170"
+            <el-table-column label="取票人" width="185"
               ><template #default="{ row }"
                 ><TicketVisitorInfo
                   :order-id="row.id"
                   :name="row.guestNameMasked"
                   :mobile="row.guestMobileMasked"
-                  :id-card="row.guestIdMasked" /></template
+                  :id-card="row.guestIdMasked"
+                  hide-mobile
+                  @loaded="row.guestMobileFull = $event.mobile" /></template
             ></el-table-column>
-            <el-table-column label="取票信息" min-width="150"
+            <el-table-column label="手机号" width="140"
               ><template #default="{ row }"
-                >{{ row.pickupType === 'PHONE' ? '手机' : '身份证' }}后六位<br /><b>{{
-                  row.pickupSuffix
-                }}</b></template
+                ><span class="order-mobile">{{
+                  row.guestMobileFull || row.guestMobileMasked || '未登记'
+                }}</span></template
               ></el-table-column
             >
-            <el-table-column label="状态" width="110"
+            <el-table-column label="订单状态" width="110"
               ><template #default="{ row }"
                 ><el-tag :type="row.status === 'PAID' ? 'success' : 'info'">{{
                   statusText(row)
-                }}</el-tag></template
+                }}</el-tag
+                ><small v-if="row.refundStatus && row.refundStatus !== 'NONE'" class="order-meta">{{
+                  refundStatusLabels[row.refundStatus]
+                }}</small></template
               ></el-table-column
             >
-            <el-table-column label="退款状态" width="130"
-              ><template #default="{ row }">{{
-                refundStatusLabels[row.refundStatus || 'NONE']
-              }}</template></el-table-column
-            >
-            <el-table-column label="操作" width="150"
+            <el-table-column label="操作" width="100" fixed="right"
               ><template #default="{ row }">
-                <el-button
-                  v-if="
-                    row.status === 'PAID' &&
-                    !row.pickedUp &&
-                    ['NONE', 'REJECTED'].includes(row.refundStatus || 'NONE')
-                  "
-                  v-hasPermi="['ticket:order:pickup']"
-                  type="primary"
-                  link
-                  @click="confirmPickup(row)"
-                  >{{ row.simulatedPayment ? '模拟取票' : '确认已交票' }}</el-button
-                >
+                <el-button type="primary" link @click="orderDetail = row">详情</el-button>
               </template></el-table-column
             >
           </el-table>
@@ -427,6 +422,55 @@
       </el-tabs>
     </div>
   </div>
+  <el-dialog
+    :model-value="!!orderDetail"
+    title="订单详情"
+    width="min(640px, 94vw)"
+    append-to-body
+    destroy-on-close
+    @close="orderDetail = undefined"
+  >
+    <template v-if="orderDetail">
+      <el-alert
+        v-if="orderDetail.simulatedPayment"
+        title="模拟支付订单，未发生真实扣款"
+        type="warning"
+        :closable="false"
+        style="margin-bottom: 16px"
+      />
+      <el-descriptions :column="1" border>
+        <el-descriptions-item label="订单号">{{ orderDetail.id }}</el-descriptions-item>
+        <el-descriptions-item label="来源小程序">{{
+          channelName(orderDetail.channelId)
+        }}</el-descriptions-item>
+        <el-descriptions-item label="门票">{{ orderDetail.productName }}</el-descriptions-item>
+        <el-descriptions-item label="日期 / 场次">{{
+          orderDetail.sessionLabel
+        }}</el-descriptions-item>
+        <el-descriptions-item label="购买数量"
+          ><span class="order-quantity" :class="{ 'multiple-tickets': orderDetail.quantity > 1 }"
+            >{{ orderDetail.quantity }}张</span
+          ></el-descriptions-item
+        >
+        <el-descriptions-item label="订单金额"
+          >¥{{ money(orderDetail.amount) }}</el-descriptions-item
+        >
+        <el-descriptions-item label="订单状态">{{ statusText(orderDetail) }}</el-descriptions-item>
+        <el-descriptions-item label="退款状态">{{
+          refundStatusLabels[orderDetail.refundStatus || 'NONE']
+        }}</el-descriptions-item>
+        <el-descriptions-item label="游客信息"
+          ><TicketVisitorInfo
+            :order-id="orderDetail.id"
+            :name="orderDetail.guestNameMasked"
+            :mobile="orderDetail.guestMobileMasked"
+            :id-card="orderDetail.guestIdMasked"
+            purpose="后台查看订单详情"
+        /></el-descriptions-item>
+      </el-descriptions>
+    </template>
+    <template #footer><el-button @click="orderDetail = undefined">关闭</el-button></template>
+  </el-dialog>
   <el-dialog
     class="friendly-dialog"
     v-model="dialogOpen"
@@ -481,6 +525,14 @@
                 ? '添加后不能更换编号，另一个小程序请单独添加。'
                 : '请复制 wx 开头的完整编号，不是小程序名称。'
             }}</div
+          ></el-form-item
+        >
+        <el-form-item label="景区导览图"
+          ><UploadImg v-model="form.mapUrl" width="220px" height="140px"
+            ><template #tip
+              >上传清晰的景区导览图，支持 JPG、PNG，5MB
+              以内。清空后小程序隐藏“景区图”入口。</template
+            ></UploadImg
           ></el-form-item
         >
         <p class="field-help">首页图片、文字和动效请进入该小程序的“首页设置”，保存草稿后发布。</p>
@@ -596,8 +648,17 @@
               :label="label"
               :value="value" /></el-select
         ></el-form-item>
-        <el-form-item v-if="form.kind === 'PHONE'" label="电话号码" prop="value" :rules="phoneRules">
-          <el-input v-model="form.value" maxlength="30" placeholder="输入能够接通的手机号或座机号" />
+        <el-form-item
+          v-if="form.kind === 'PHONE'"
+          label="电话号码"
+          prop="value"
+          :rules="phoneRules"
+        >
+          <el-input
+            v-model="form.value"
+            maxlength="30"
+            placeholder="输入能够接通的手机号或座机号"
+          />
         </el-form-item>
         <el-alert
           v-if="form.kind === 'NATIVE'"
@@ -917,6 +978,7 @@ const dialogTitle = computed(
     })[editing.value]
 )
 const channelName = (id: number) => channels.value.find((c) => c.id === id)?.name || '小程序 #' + id
+const orderDetail = ref<api.TicketOrder>()
 const money = (fen: number) => (fen / 100).toFixed(2)
 const statusText = (row: api.TicketOrder) =>
   row.status === 'PAID'
@@ -1090,6 +1152,7 @@ function editChannel(row?: api.Channel) {
           name: '',
           appid: '',
           bannerUrl: '',
+          mapUrl: '',
           themeColor: '#59cea3',
           enabled: false
         }
@@ -1167,6 +1230,7 @@ async function save() {
         name: form.name.trim(),
         appid: form.appid,
         bannerUrl: form.bannerUrl,
+        mapUrl: form.mapUrl || '',
         themeColor: form.themeColor,
         enabled: form.enabled
       } as api.Channel)
@@ -1222,22 +1286,6 @@ async function save() {
   } finally {
     saving.value = false
   }
-}
-async function confirmPickup(row: api.TicketOrder) {
-  try {
-    await ElMessageBox.confirm(
-      row.simulatedPayment
-        ? `这是模拟支付订单 ${row.id}，未发生真实扣款。仅记录测试取票，请勿作为正式售票凭证。`
-        : `请核对订单 ${row.id}，${row.productName}，${row.sessionLabel}，数量 ${row.quantity}。确认纸质票已交给这笔订单对应的游客后再提交。`,
-      row.simulatedPayment ? '确认模拟取票' : '确认现场交票',
-      { type: 'warning', confirmButtonText: '确认已交票', cancelButtonText: '返回核对' }
-    )
-  } catch {
-    return
-  }
-  await api.pickup(row.id)
-  ElMessage.success(row.simulatedPayment ? '已记录模拟取票' : '已记录取票')
-  await loadOrders()
 }
 onMounted(async () => {
   await loadPaymentMode()
@@ -2309,5 +2357,314 @@ small {
   .apps-result-count {
     display: none;
   }
+}
+
+/* Compact order workspace. */
+.orders-active .workspace {
+  padding: 18px 20px 16px;
+}
+.orders-active .section-heading {
+  margin: 0 0 16px;
+  align-items: center;
+}
+.orders-active .section-heading h2 {
+  font-size: 18px;
+  line-height: 1.4;
+  margin: 0;
+  color: #263b33;
+  font-weight: 600;
+}
+.orders-active .section-heading p {
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #87928c;
+}
+.orders-active .order-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 14px;
+  background: #f7f9f8;
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+.orders-active .order-filters :deep(.el-form-item) {
+  margin: 0;
+}
+.orders-active .order-filters :deep(.el-form-item__label) {
+  font-size: 13px;
+  color: #68766e;
+}
+.orders-active .order-filters :deep(.el-input) {
+  width: 210px;
+}
+.orders-active .order-filters :deep(.el-button) {
+  height: 32px;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+.orders-active .workspace :deep(.el-table) {
+  margin-top: 0;
+  font-size: 13px;
+  color: #435149;
+  --el-table-header-bg-color: #f5f7f6;
+  --el-table-header-text-color: #78857d;
+  --el-table-border-color: #edf0ed;
+  --el-table-row-hover-bg-color: #f7faf8;
+}
+.orders-active :deep(.el-table th.el-table__cell) {
+  padding: 10px 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+.orders-active :deep(.el-table td.el-table__cell) {
+  padding: 10px 0;
+}
+.orders-active :deep(.el-table .cell) {
+  padding: 0 12px;
+  line-height: 1.55;
+  word-break: normal;
+}
+.orders-active :deep(.order-product-cell .cell) {
+  color: #35463c;
+}
+.orders-active :deep(.order-product-cell small) {
+  display: inline-block;
+  margin-top: 4px;
+  color: #8b958e;
+  font-size: 12px;
+}
+.orders-active :deep(.order-id-cell) {
+  font-size: 12px;
+  color: #87928b;
+  font-variant-numeric: tabular-nums;
+}
+.order-amount {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #35483c;
+  font-variant-numeric: tabular-nums;
+}
+.order-meta {
+  display: block;
+  font-size: 11px;
+  color: #8a958d;
+  margin-top: 4px;
+}
+.orders-active :deep(.el-tag) {
+  font-size: 11px;
+  height: 23px;
+  padding: 0 7px;
+  border: 0;
+}
+.orders-active :deep(.visitor-info) {
+  gap: 1px;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.orders-active :deep(.visitor-info small) {
+  font-size: 11px;
+  color: #7e8a81;
+  font-variant-numeric: tabular-nums;
+}
+.orders-active :deep(.el-table .el-button) {
+  font-size: 12px;
+}
+.orders-active .pager {
+  margin-top: 16px;
+  font-size: 12px;
+}
+.orders-active .channel-selector {
+  padding: 12px 14px;
+  margin-bottom: 18px;
+}
+
+/* Shared density for business pages: one slim context bar and a compact workspace. */
+.business-compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  row-gap: 10px;
+  align-items: center;
+}
+.business-compact > .payment-mode-note {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0 !important;
+  padding: 4px 10px;
+  min-height: 28px;
+  width: auto;
+  border-radius: 5px;
+}
+.business-compact > .payment-mode-note :deep(.el-alert__title) {
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 400;
+}
+.business-compact > .payment-mode-note :deep(.el-alert__icon) {
+  font-size: 13px;
+  width: 13px;
+}
+.business-compact > .workspace-breadcrumb {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+  min-height: 28px;
+}
+.business-compact > .workspace-breadcrumb .el-button {
+  height: 28px;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+  color: #78877e;
+}
+.business-compact > .workspace {
+  grid-column: 1 / -1;
+  min-width: 0;
+  min-height: 300px;
+  padding: 14px 18px 16px;
+  border: 1px solid #e8eeea;
+  border-radius: 8px;
+}
+.business-compact .channel-selector {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #edf0ed;
+  border-radius: 0;
+  padding: 0 0 12px;
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: #7c8980;
+  min-height: 32px;
+}
+.business-compact .channel-selector :deep(.el-select) {
+  width: 220px !important;
+}
+.business-compact .channel-selector :deep(.el-select__wrapper) {
+  min-height: 30px;
+  font-size: 12px;
+}
+.business-compact .channel-selector > span:last-of-type {
+  font-size: 12px;
+  color: #849187;
+}
+.business-compact .workspace :deep(.el-tabs__content) {
+  padding: 0;
+}
+.business-compact .section-heading {
+  margin: 0 0 12px;
+  gap: 12px;
+}
+.business-compact .section-heading h2 {
+  font-size: 17px;
+  margin: 0;
+  line-height: 28px;
+  color: #304238;
+}
+.business-compact .section-heading p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+.business-compact.orders-active .section-heading p {
+  display: none;
+}
+.business-compact .order-filters {
+  padding: 8px 10px;
+  margin: 0 0 12px;
+  gap: 8px;
+  border-radius: 6px;
+}
+.business-compact :deep(.refund-heading) {
+  margin: 0 0 12px;
+}
+.business-compact :deep(.refund-heading h2) {
+  font-size: 17px;
+  margin: 0;
+  line-height: 28px;
+  color: #304238;
+}
+.business-compact :deep(.refund-heading p) {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+.business-compact :deep(.refund-filters) {
+  margin: 10px 0;
+  gap: 10px;
+}
+.business-compact :deep(.refund-tabs .el-tabs__item) {
+  height: 34px;
+  font-size: 13px;
+}
+.business-compact :deep(.el-table) {
+  font-size: 13px;
+  --el-table-header-bg-color: #f5f7f6;
+  --el-table-header-text-color: #78857d;
+  --el-table-border-color: #edf0ed;
+  color: #435149;
+}
+.business-compact :deep(.el-table td.el-table__cell),
+.business-compact :deep(.el-table th.el-table__cell) {
+  padding: 9px 0;
+}
+.business-compact :deep(.el-table .cell) {
+  line-height: 1.5;
+}
+.business-compact :deep(.el-form-item) {
+  margin-bottom: 16px;
+}
+.business-compact .order-filters :deep(.el-form-item) {
+  margin: 0;
+}
+.business-compact :deep(.subline) {
+  margin-top: 3px;
+  font-size: 11px;
+}
+@media (max-width: 760px) {
+  .business-compact {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .business-compact > .payment-mode-note {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .business-compact > .workspace {
+    padding: 12px;
+  }
+  .business-compact .channel-selector :deep(.el-select) {
+    width: 190px !important;
+  }
+}
+.order-quantity {
+  display: inline-block;
+  margin-top: 5px;
+  font-size: 13px;
+  color: #78857d;
+  line-height: 1.5;
+}
+.order-quantity.multiple-tickets {
+  padding: 2px 9px;
+  border-radius: 5px;
+  background: #fff0df;
+  color: #b85d13;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.order-mobile {
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 </style>
