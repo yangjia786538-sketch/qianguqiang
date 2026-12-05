@@ -9,7 +9,7 @@
       <view class="order-card-heading"><text class="order-number">尾号 {{ o.id.slice(-8).toUpperCase() }}</text><text class="order-status" :class="{ closed: o.status === 'CLOSED' }">{{ statusText(o) }}</text></view>
       <text class="order-name">{{ o.productName }}</text>
       <view class="order-session"><text>{{ o.sessionLabel }}</text><text class="order-quantity">{{ o.quantity }}{{ o.unit || '张' }}</text></view>
-      <view class="order-bottom"><view class="price-group"><text v-if="o.simulatedPayment" class="test-label">测试订单</text><text class="order-amount">¥{{ money(o.amount) }}</text></view><view class="order-action" :class="{ pay: o.status === 'WAITING' }">{{ o.status === 'WAITING' ? '继续付款' : o.refundStatus && o.refundStatus !== 'NONE' ? '查看退款' : o.status === 'PAID' && !o.pickedUp ? '查看取票' : '查看详情' }}<text class="action-arrow">›</text></view></view>
+      <view class="order-bottom"><view class="price-group"><text v-if="o.simulatedPayment" class="test-label">测试订单</text><text class="order-amount">¥{{ money(o.amount) }}</text></view><view class="order-action" :class="{ pay: o.status === 'WAITING' }">{{ orderActionText(o) }}<text class="action-arrow">›</text></view></view>
     </view>
     <button v-if="hasMore" class="load-more" :loading="loading" :disabled="loading" @tap="loadMore">加载更多</button>
     <text v-if="orders.length && !hasMore" class="list-end">已经是全部订单了</text>
@@ -18,7 +18,7 @@
 <script setup>
 import { ref } from 'vue';
 import { onLoad, onShow, onPullDownRefresh } from '@dcloudio/uni-app';
-import { hasLogin, loadOrders, money, statusText } from '@/ticket/api';
+import { hasLogin, loadOrders, money, statusText, canShowPickup, orderActionText } from '@/ticket/api';
 import { orderTabs, openTickets, openLogin } from '@/ticket/presentation';
 import TicketIcon from '@/ticket/TicketIcon.vue';
 const orders = ref([]); const error = ref(''); const loading = ref(false); const hasMore = ref(false);
@@ -43,7 +43,7 @@ function changeTab(key) { if (key !== selected.value) { selected.value = key; re
 function clearSearch() { query.value = ''; reload(); }
 function login() { if (!loading.value) openLogin(); }
 const open = o => uni.navigateTo({ url: `/pages/ticket/order?id=${encodeURIComponent(o.id)}` });
-onLoad(params => { if (orderTabs.some(tab => tab.key === params.state)) selected.value = params.state; });
+onLoad(params => { const state = ({ READY: 'PAID', PICKED: 'COMPLETED' })[params.state] || params.state; if (orderTabs.some(tab => tab.key === state)) selected.value = state; });
 onShow(reload); onPullDownRefresh(reload);
 </script>
 <style scoped>

@@ -175,6 +175,8 @@ class TicketOrderServiceTest {
         var ready=create(1,"request_ready_12345"); paid(id(ready));
         var picked=create(1,"request_picked_1234"); paid(id(picked));
         tx.executeWithoutResult(s -> service.pickup(id(picked),8));
+        var ended=TicketScheduleService.now().minusHours(3);
+        db.update("UPDATE ticket_order SET performance_date=?,session_time=? WHERE id=?",java.sql.Date.valueOf(ended.toLocalDate()),ended.toLocalTime().withSecond(0).withNano(0).toString(),id(picked));
         var closed=create(1,"request_closed_1234");
         db.update("UPDATE ticket_order SET status='CLOSED' WHERE id=?",id(closed));
         create(2,"request_other_12345");

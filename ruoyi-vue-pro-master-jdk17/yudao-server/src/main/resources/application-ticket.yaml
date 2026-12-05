@@ -6,6 +6,8 @@ qgq:
     merchant-id: ${QGQ_MCH_ID:}
     simulated-payment: ${QGQ_SIMULATED_PAYMENT:false}
     sync-delay-ms: 30000
+    # Read-only display classification: scheduled start + duration (1..1440 minutes).
+    completion-after-minutes: ${QGQ_COMPLETION_AFTER_MINUTES:120}
 
 yudao:
   pay:

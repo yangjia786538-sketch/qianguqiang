@@ -7,6 +7,7 @@ globalThis.__qgqConfig = { ticketConfig: { apiBaseUrl: 'https://example.test/app
 let sent = []; let queue = []; let logins = 0; let payment; let confirmSimulation = true;
 const storage = new Map();
 globalThis.uni = {
+  showLoading: () => {}, hideLoading: () => {},
   getStorageSync: k => storage.get(k), setStorageSync: (k, v) => storage.set(k, v), removeStorageSync: k => storage.delete(k),
   request: options => { sent.push(options); const next = queue.shift(); if (next === 'timeout') options.fail({}); else options.success(next || { statusCode: 200, data: { code: 0, data: {} } }); },
   login: options => { logins++; setTimeout(() => options.success({ code: 'one-time-code' }), 0); },
@@ -44,10 +45,10 @@ test('401 clears only the current AppID token and does not silently repeat a pur
   assert.equal(storage.get('qgq_token_wx1111111111111111'), 'token-A');
 });
 test('payment maps upstream packageValue and never changes local business status', async () => {
-  queue = [ok({ status: 'WAITING', simulatedPayment: false }), ok({ status: 0, displayContent: JSON.stringify({ timeStamp: '123', nonceStr: 'nonce', packageValue: 'prepay_id=test', signType: 'RSA', paySign: 'signature' }) })];
+  queue = [ok({ status: 'WAITING', simulatedPayment: false }), ok({ status: 0, displayContent: JSON.stringify({ timeStamp: '123', nonceStr: 'nonce', packageValue: 'prepay_id=test', signType: 'RSA', paySign: 'signature' }) }), ok({ status: 'PAID' })];
   await api.payOrder('QGQ-order');
   assert.equal(payment.package, 'prepay_id=test'); assert.equal(payment.signType, 'RSA');
-  assert.equal(sent.at(-1).method, 'POST');
+  assert.ok(sent.some(req => req.method === 'POST' && req.url.includes('/order/pay')));
   assert.equal([...storage.keys()].some(k => k.includes('PAID')), false);
 });
 test('network errors are surfaced instead of treated as success', async () => {
@@ -55,10 +56,10 @@ test('network errors are surfaced instead of treated as success', async () => {
 });
 test('simulation requires confirmation and never invokes WeChat payment or stores a fake paid status', async () => {
   payment = undefined; confirmSimulation = true;
-  queue = [ok({ status: 'WAITING', simulatedPayment: true, amount: 12345 }), ok({ status: 10, simulated: true })];
+  queue = [ok({ status: 'WAITING', simulatedPayment: true, amount: 12345 }), ok({ status: 10, simulated: true }), ok({ status: 'PAID' })];
   await api.payOrder('TEST-1');
   assert.equal(payment, undefined);
-  assert.equal(sent.at(-1).method, 'POST');
+  assert.ok(sent.some(req => req.method === 'POST' && req.url.includes('/order/pay')));
   assert.equal([...storage.keys()].some(k => k.includes('PAID')), false);
   const before = sent.length;
   confirmSimulation = false;
@@ -110,4 +111,25 @@ test('refund status never shows pending review as ready for pickup', () => {
   assert.equal(api.statusText({status:'PAID',refundStatus:'APPLIED'}),'退款待审核');
   assert.equal(api.statusText({status:'PAID',refundStatus:'PROCESSING'}),'退款处理中');
   assert.equal(api.statusText({status:'REFUNDED',refundStatus:'SUCCESS'}),'已退款');
+});
+
+test('paid and completed labels are independent from physical pickup records', () => {
+  assert.equal(api.statusText({ status:'PAID', refundStatus:'NONE', pickedUp:false }),'已付款');
+  assert.equal(api.statusText({ status:'PAID', refundStatus:'NONE', pickedUp:true }),'已付款');
+  assert.equal(api.statusText({ status:'PAID', refundStatus:'NONE', pickedUp:false, displayState:'COMPLETED' }),'已完成');
+  assert.equal(api.statusText({ status:'PAID', refundStatus:'REJECTED', displayState:'COMPLETED' }),'已完成');
+});
+test('completed orders open details while future paid orders retain their pickup information', () => {
+  const live={status:'PAID',refundStatus:'NONE',pickedUp:false,displayState:'PAID'};
+  assert.equal(api.canShowPickup(live),true); assert.equal(api.orderActionText(live),'查看取票信息');
+  const ended={...live,displayState:'COMPLETED'};
+  assert.equal(api.canShowPickup(ended),false); assert.equal(api.orderActionText(ended),'查看详情');
+  assert.equal(api.orderActionText({status:'WAITING'}),'继续付款');
+});
+test('refund progress keeps priority and blocks the pickup credential', () => {
+  for(const refundStatus of ['APPLIED','PROCESSING','SUCCESS','FAILED']){
+    const order={status:'PAID',refundStatus,displayState:'PAID'};
+    assert.equal(api.canShowPickup(order),false);assert.equal(api.orderActionText(order),'查看退款');
+    assert.equal(api.statusText(order),api.refundLabels[refundStatus]);
+  }
 });

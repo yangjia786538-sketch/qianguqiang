@@ -3,12 +3,13 @@
     <view v-if="error" class="empty"><text>{{ error }}</text><button @tap="refresh">重新加载</button></view>
     <template v-if="order">
       <view class="order-summary">
-        <view class="status-line"><text class="result-title">{{ paymentPending ? '支付确认中' : order.status === 'PAID' && !order.pickedUp && ['NONE','REJECTED'].includes(order.refundStatus || 'NONE') ? '待取票' : statusText(order) }}</text><text v-if="order.simulatedPayment" class="test-badge">测试订单</text></view>
+        <view class="status-line"><text class="result-title">{{ paymentPending ? '支付确认中' : statusText(order) }}</text><text v-if="order.simulatedPayment" class="test-badge">测试订单</text></view>
+        <text v-if="order.displayState === 'COMPLETED'" class="result-note">演出时间已过，订单按时间归档。</text>
         <text v-if="paymentPending" class="result-note">请刷新确认最终结果，勿重复付款。</text>
         <text v-if="order.simulatedPayment" class="result-note">未真实扣款 · 不可作为入场凭证</text>
       </view>
       <view class="card section ticket-sheet"><text class="heading ticket-title">{{ order.productName }}</text><text v-if="order.sessionLabel" class="session-label">{{ order.sessionLabel }}</text><view class="amount-row"><text>{{ order.quantity }} {{ order.unit || '张' }}</text><text class="amount">¥{{ money(order.amount) }}</text></view><text v-if="order.unit === '套'" class="muted">每套 {{ order.adultCount }} 位成人、{{ order.discountCount }} 位优待游客</text><text v-if="order.eligibility" class="muted">{{ order.eligibility }}</text><text v-if="order.experience" class="muted">{{ order.experience }}</text>
-        <view v-if="order.status === 'PAID' && !order.pickedUp && ['NONE','REJECTED'].includes(order.refundStatus || 'NONE')" class="pickup"><view class="pickup-heading"><text>现场取票</text><text>{{ order.pickupType === 'PHONE' ? '手机号' : '身份证' }}后六位</text></view><text class="digits">{{ order.pickupSuffix }}</text><text class="muted">{{ order.simulatedPayment ? '仅供测试取票流程' : '报此号码取票，重号时出示订单编号' }}</text></view>
+        <view v-if="canShowPickup(order)" class="pickup"><view class="pickup-heading"><text>现场取票</text><text>{{ order.pickupType === 'PHONE' ? '手机号' : '身份证' }}后六位</text></view><text class="digits">{{ order.pickupSuffix }}</text><text class="muted">{{ order.simulatedPayment ? '仅供测试取票流程' : '报此号码取票，重号时出示订单编号' }}</text></view>
       </view>
       <view class="card section order-details"><text class="heading">订单信息</text><template v-if="order.guestNameMasked"><view class="info-row"><text>取票人</text><text>{{ order.guestNameMasked }}</text></view><view class="info-row"><text>手机号</text><text>{{ order.guestMobileMasked }}</text></view><view class="info-row"><text>身份证</text><text>{{ order.guestIdMasked }}</text></view></template><view class="order-number"><view class="info-row"><text>订单编号</text><button class="copy-button" @tap="copy">复制</button></view><text class="order-id" selectable>{{ order.id }}</text></view></view>
       <view class="card section refund-section"><text class="heading">退票与售后</text><text class="muted">{{ order.refundRuleText || '此订单不支持自助退款，请联系客服' }}</text>
@@ -26,7 +27,7 @@
 <script setup>
 import { ref } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
-import { ensureLogin, loadOrder, payOrder, money, statusText, showError, loadRefund, applyRefund, refundLabels } from '@/ticket/api';
+import { ensureLogin, loadOrder, payOrder, money, statusText, canShowPickup, showError, loadRefund, applyRefund, refundLabels } from '@/ticket/api';
 const refundInfo = ref(); const refundReason = ref(''); const refundBusy = ref(false); const refundError = ref('');
 const paymentPending = ref(false);
 const order = ref(); const error = ref(''); const busy = ref(false); let id;

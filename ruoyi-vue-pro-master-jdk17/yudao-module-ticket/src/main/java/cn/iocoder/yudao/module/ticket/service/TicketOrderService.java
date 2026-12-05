@@ -25,6 +25,7 @@ public class TicketOrderService {
     private final PayChannelService channels;
     @Value("${qgq.ticket.merchant-id:}") private String merchantId;
     @Value("${qgq.ticket.simulated-payment:false}") private boolean simulatedPayment;
+    @Value("${qgq.ticket.completion-after-minutes:120}") private int completionAfterMinutes=120;
     static final String PUBLIC_COLUMNS="id,channel_id,product_name,session_label,quantity,amount,status,pickup_type,pickup_suffix,picked_up,created_at,expires_at,paid_at,simulated_payment,schedule_id,performance_date,session_time,unit,adult_count,discount_count,eligibility,experience,refund_enabled,refund_before_minutes,refund_fee_bps,refund_rule_text,refund_status,refund_id,refund_amount,channel_name,guest_name_masked,guest_mobile_masked,guest_id_masked";
     public record PaymentResult(Integer status,String displayContent,boolean simulated) {}
     private static boolean isSimulated(Map<String,Object> order) { return Boolean.TRUE.equals(order.get("simulatedPayment")); }
@@ -149,7 +150,7 @@ public class TicketOrderService {
     }
     public Map<String,Object> get(String appid,long buyer,String id) {
         var who=identity(appid,buyer);
-        return db.one("SELECT "+PUBLIC_COLUMNS+" FROM ticket_order WHERE tenant_id=? AND channel_id=? AND identity_id=? AND id=?",db.tenant(),number(who,"channelId"),buyer,id);
+        return TicketOrderCompletion.decorate(db.one("SELECT "+PUBLIC_COLUMNS+" FROM ticket_order WHERE tenant_id=? AND channel_id=? AND identity_id=? AND id=?",db.tenant(),number(who,"channelId"),buyer,id),TicketScheduleService.now(),completionAfterMinutes);
     }
     public List<Map<String,Object>> mine(String appid,long buyer,int page) {
         return mine(appid,buyer,page,"ALL","");
@@ -157,6 +158,8 @@ public class TicketOrderService {
     public List<Map<String,Object>> mine(String appid,long buyer,int page,String state,String query) {
         var who=identity(appid,buyer);
         require(page>=1 && page<=10000,"页码不正确");
+        LocalDateTime current=TicketScheduleService.now();
+        String cutoff=TicketOrderCompletion.cutoff(current,completionAfterMinutes);
         String filter=Objects.toString(state,"ALL");
         String search=Objects.toString(query,"").trim();
         require(search.length()<=80,"搜索内容最多80个字符");
@@ -165,9 +168,9 @@ public class TicketOrderService {
         sql+=switch(filter) {
             case "ALL" -> "";
             case "WAITING" -> " AND status='WAITING'";
-            case "READY" -> " AND status='PAID' AND picked_up=false AND refund_status IN ('NONE','REJECTED')";
+            case "PAID","READY" -> {args.add(cutoff);yield " AND status='PAID' AND refund_status IN ('NONE','REJECTED') AND NOT "+TicketOrderCompletion.dueSql();}
             case "REFUND" -> " AND refund_status<>'NONE'";
-            case "PICKED" -> " AND status='PAID' AND picked_up=true";
+            case "COMPLETED","PICKED" -> {args.add(cutoff);yield " AND status='PAID' AND refund_status IN ('NONE','REJECTED') AND "+TicketOrderCompletion.dueSql();}
             case "CLOSED" -> " AND status='CLOSED'";
             default -> throw cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception0(400,"订单分类不正确");
         };
@@ -176,17 +179,20 @@ public class TicketOrderService {
             sql+=" AND (LOCATE(?,product_name)>0 OR LOCATE(?,id)>0)"; args.add(search); args.add(search);
         }
         sql+=" ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET ?"; args.add((page-1)*20);
-        return db.list(sql,args.toArray());
+        return db.list(sql,args.toArray()).stream().map(row->TicketOrderCompletion.decorate(row,current,completionAfterMinutes)).toList();
     }
     public Map<String,Object> summary(String appid,long buyer) {
         var who=identity(appid,buyer);
-        return db.one("SELECT COUNT(*) AS total,"
+        var result=db.one("SELECT COUNT(*) AS total,"
                 +"COALESCE(SUM(CASE WHEN status='WAITING' THEN 1 ELSE 0 END),0) AS waiting,"
-                +"COALESCE(SUM(CASE WHEN status='PAID' AND picked_up=false AND refund_status IN ('NONE','REJECTED') THEN 1 ELSE 0 END),0) AS ready,"
-                +"COALESCE(SUM(CASE WHEN status='PAID' AND picked_up=true THEN 1 ELSE 0 END),0) AS picked,"
+                +"COALESCE(SUM(CASE WHEN status='PAID' AND refund_status IN ('NONE','REJECTED') AND time_completed=0 THEN 1 ELSE 0 END),0) AS paid,"
+                +"COALESCE(SUM(CASE WHEN status='PAID' AND refund_status IN ('NONE','REJECTED') AND time_completed=1 THEN 1 ELSE 0 END),0) AS completed,"
                 +"COALESCE(SUM(CASE WHEN refund_status<>'NONE' THEN 1 ELSE 0 END),0) AS refunds,"
                 +"COALESCE(SUM(CASE WHEN status='CLOSED' THEN 1 ELSE 0 END),0) AS closed "
-                +"FROM ticket_order WHERE tenant_id=? AND channel_id=? AND identity_id=?",db.tenant(),number(who,"channelId"),buyer);
+                +"FROM (SELECT status,refund_status,CASE WHEN "+TicketOrderCompletion.dueSql()+" THEN 1 ELSE 0 END AS time_completed FROM ticket_order WHERE tenant_id=? AND channel_id=? AND identity_id=?) scoped_orders",
+                TicketOrderCompletion.cutoff(TicketScheduleService.now(),completionAfterMinutes),db.tenant(),number(who,"channelId"),buyer);
+        result.put("ready",result.get("paid"));result.put("picked",result.get("completed"));
+        return result;
     }
     public List<Map<String,Object>> adminOrders(Long channelId, String suffix, String pickupType, int page) {
         require(page>=1 && page<=10000,"页码不正确");
