@@ -29,7 +29,7 @@
 
     <view v-for="p in filtered" :key="p.id" class="card ticket-card" @tap="choose(p)">
       <view class="ticket-cover">
-        <image class="cover-img" :src="failedCovers[p.id] ? poster : p.coverUrl || poster" mode="aspectFill" @error="failedCovers[p.id]=true" />
+        <image class="cover-img" :src="failedCovers[p.id] ? poster : p.coverUrl || poster" mode="aspectFill" lazy-load @error="failedCovers[p.id]=true" />
       </view>
       <view class="ticket-body">
         <view class="ticket-head">

@@ -44,7 +44,7 @@
           <div v-if="simple" class="simple-section-title"><h3>基本信息</h3></div>
           <div class="product-form-layout">
             <div class="cover-column"
-              ><UploadImg v-model="model.coverUrl" width="100%" :height="simple ? '128px' : '310px'"
+              ><UploadImg v-model="model.coverUrl" width="100%" :height="simple ? '128px' : '310px'" optimize-image :image-max-edge="1200"
                 ><template #empty><Picture /><span>上传封面</span></template
                 ><template #tip>JPG / PNG · 5MB以内</template></UploadImg
               ><el-input

@@ -22,6 +22,7 @@
                 :image-height="1624"
                 :file-size="2"
                 :file-type="['image/jpeg', 'image/png']"
+                optimize-image
                 :disabled="busy"
                 @update:model-value="setBanner"
                 ><template #empty
@@ -31,6 +32,7 @@
               <div class="image-specs">
                 <strong>750 × 1624 像素</strong>
                 <p>JPG / PNG，2MB 以内</p>
+                <p>上传自动压缩，尺寸与构图不变。</p>
                 <p>自动居中铺满，无需调整位置。</p>
                 <small>文字和人物避开顶部及底部按钮区域；未上传时使用默认图。</small>
               </div>

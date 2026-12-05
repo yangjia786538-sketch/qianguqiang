@@ -528,7 +528,7 @@
           ></el-form-item
         >
         <el-form-item label="景区导览图"
-          ><UploadImg v-model="form.mapUrl" width="220px" height="140px"
+          ><UploadImg v-model="form.mapUrl" width="220px" height="140px" optimize-image :image-max-edge="2560"
             ><template #tip
               >上传清晰的景区导览图，支持 JPG、PNG，5MB
               以内。清空后小程序隐藏“景区图”入口。</template
@@ -568,7 +568,7 @@
             maxlength="80"
         /></el-form-item>
         <el-form-item label="门票封面（选填）" prop="coverUrl" :rules="imageRules"
-          ><UploadImg v-model="form.coverUrl" width="260px" height="130px"
+          ><UploadImg v-model="form.coverUrl" width="260px" height="130px" optimize-image :image-max-edge="1200"
             ><template #empty><Picture /><span>点击上传门票图片</span></template
             ><template #tip>支持 JPG、PNG，5MB 以内。</template></UploadImg
           ><el-input

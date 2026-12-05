@@ -52,6 +52,7 @@ import type { UploadProps } from 'element-plus'
 import { generateUUID } from '@/utils'
 import { createImageViewer } from '@/components/ImageViewer'
 import { useUpload } from '@/components/UploadFile/src/useUpload'
+import { optimizeTicketImage } from '@/utils/ticketImage'
 
 defineOptions({ name: 'UploadImg' })
 
@@ -78,6 +79,8 @@ const props = defineProps({
   width: { type: String, default: '150px' }, // 组件宽度 ==> 非必传（默认为 150px）
   imageWidth: { type: Number, default: 0 }, // 指定时校验原图像素宽度
   imageHeight: { type: Number, default: 0 }, // 指定时校验原图像素高度
+  optimizeImage: { type: Boolean, default: false },
+  imageMaxEdge: { type: Number, default: 1600 },
   borderradius: { type: String, default: '8px' }, // 组件边框圆角 ==> 非必传（默认为 8px）
   showDelete: { type: Boolean, default: true }, // 是否显示删除按钮
   showBtnText: { type: Boolean, default: true }, // 是否显示按钮文字
@@ -122,8 +125,11 @@ const beforeUpload: UploadProps['beforeUpload'] = async (rawFile) => {
     message.notifyWarning('上传图片不符合所需的格式！')
   if (!imgSize) message.notifyWarning(`上传图片大小不能超过 ${props.fileSize}M！`)
   if (!imgType.includes(rawFile.type as FileTypes) || !imgSize) return false
-  if (!props.imageWidth && !props.imageHeight) return true
-  return new Promise<boolean>((resolve) => {
+  const optimize = () => props.optimizeImage
+    ? optimizeTicketImage(rawFile, props.imageWidth || props.imageHeight ? 0 : props.imageMaxEdge)
+    : true
+  if (!props.imageWidth && !props.imageHeight) return optimize()
+  const valid = await new Promise<boolean>((resolve) => {
     const url = URL.createObjectURL(rawFile)
     const image = new Image()
     const finish = (valid: boolean) => {
@@ -148,6 +154,7 @@ const beforeUpload: UploadProps['beforeUpload'] = async (rawFile) => {
     }
     image.src = url
   })
+  return valid ? optimize() : false
 }
 
 // 图片上传成功提示

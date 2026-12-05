@@ -22,8 +22,9 @@ import TicketNav from '@/ticket/TicketNav.vue';
 import { ref, computed } from 'vue';
 import { onShow, onHide, onResize } from '@dcloudio/uni-app';
 import { loadCatalog } from '@/ticket/api';
+import { readHomeCache, saveHomeCache } from '@/ticket/home-cache';
 const defaultPoster='/static/ticket/art/changan-hero-v1.jpg';
-const home=ref({bannerUrl:'',title:'千古情',subtitle:'赴一场穿越千年的相遇',showTitle:true,showSubtitle:true,imagePosition:50,motion:true,buttonText:'购买门票',targetProductId:null});
+const home=ref({bannerUrl:'',title:'千古情',subtitle:'赴一场穿越千年的相遇',showTitle:true,showSubtitle:true,imagePosition:50,motion:true,buttonText:'购买门票',targetProductId:null,...readHomeCache()});
 const imageFailed=ref(false), natural=ref(null);
 const windowInfo=uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync();
 const viewport=ref({width:windowInfo.windowWidth,height:windowInfo.windowHeight});
@@ -40,7 +41,7 @@ let active = false;
 onShow(async () => {
   active = true; opening.value = false;
   uni.showTabBar({ animation: false });
-  try { const catalog = await loadCatalog(); if(active){const next=catalog.home || {...home.value,bannerUrl:catalog.channel?.bannerUrl || '',title:catalog.channel?.name || '千古情'};if(next.bannerUrl!==home.value.bannerUrl){imageFailed.value=false;natural.value=null;}home.value={...home.value,...next};} } catch { /* Booking page provides catalog errors and retry without blocking the welcome screen. */ }
+  try { const catalog = await loadCatalog(); if(active){const next=catalog.home || {...home.value,bannerUrl:catalog.channel?.bannerUrl || '',title:catalog.channel?.name || '千古情'};if(next.bannerUrl!==home.value.bannerUrl){imageFailed.value=false;natural.value=null;}home.value={...home.value,...next};saveHomeCache(home.value);} } catch { /* Booking page provides catalog errors and retry without blocking the welcome screen. */ }
 });
 onHide(() => { active = false; uni.showTabBar({ animation: false }); });
 function purchase() {
