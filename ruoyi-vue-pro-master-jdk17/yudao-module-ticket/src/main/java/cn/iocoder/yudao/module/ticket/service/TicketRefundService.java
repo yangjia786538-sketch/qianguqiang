@@ -11,7 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.sql.Timestamp;
-import java.time.*;
 import java.util.*;
 import static cn.iocoder.yudao.module.ticket.service.TicketStore.*;
 
@@ -30,36 +29,11 @@ public class TicketRefundService {
         this.db=db; this.tx=new TransactionTemplate(manager); this.payments=payments;
         this.refundMapper=refundMapper; this.orders=orders; this.apps=apps;
     }
-    public record Rule(long channelId,long productId,boolean enabled,int beforeMinutes,int feeBps,String note) {}
+    public static final String SUPPORT_REFUND_TEXT="如需退款，请联系客服并提供订单号，客服核实后原路全额退回，不收手续费。";
+    /** Compatibility fields for order snapshots; there is no configurable refund policy. */
     public static Map<String,Object> policy(TicketStore db,long channel,long product) {
-        var rows=db.list("SELECT enabled,before_minutes,fee_bps,note FROM ticket_refund_rule WHERE tenant_id=? AND channel_id=? AND product_id IN (0,?) ORDER BY product_id DESC",db.tenant(),channel,product);
-        boolean enabled=!rows.isEmpty() && Boolean.TRUE.equals(rows.get(0).get("enabled"));
-        int minutes=rows.isEmpty()?0:(int)number(rows.get(0),"beforeMinutes"), fee=0;
-        String text=enabled?"退票请联系客服并提供订单号，未取票可按规则整单退款。"+(minutes>0?"须在演出前"+minutes+"分钟联系客服。":"须在演出开始前联系客服；无日期门票须在取票前联系。")
-                +(fee==0?"不收手续费。":"手续费为实付金额的"+new java.math.BigDecimal(fee).movePointLeft(2).stripTrailingZeros().toPlainString()+"%。")
-                :"退票请联系客服，按下单时规则处理。";
-        if(!rows.isEmpty() && !string(rows.get(0),"note").isBlank()) text+=" "+string(rows.get(0),"note");
-        return Map.of("enabled",enabled,"beforeMinutes",minutes,"feeBps",fee,"text",text);
-    }
-    public List<Map<String,Object>> rules(long channel) {
-        db.one("SELECT id FROM ticket_channel WHERE tenant_id=? AND id=?",db.tenant(),channel);
-        return db.list("SELECT r.*,p.name AS product_name FROM ticket_refund_rule r LEFT JOIN ticket_product p ON p.tenant_id=r.tenant_id AND p.id=r.product_id WHERE r.tenant_id=? AND r.channel_id=? ORDER BY r.product_id",db.tenant(),channel);
-    }
-    public List<Map<String,Object>> products(long channel) {
-        return db.list("SELECT id,name,session_label FROM ticket_product WHERE tenant_id=? AND channel_id=? ORDER BY id",db.tenant(),channel);
-    }
-    public void saveRule(Rule r) {
-        require(r.channelId()>0 && r.productId()>=0 && r.beforeMinutes()>=0 && r.beforeMinutes()<=525600
-                && r.feeBps()==0,"退票时间或手续费设置不正确");
-        require(r.note()==null || r.note().length()<=500,"规则说明最多500字");
-        tx.executeWithoutResult(t -> {
-            db.one("SELECT id FROM ticket_channel WHERE tenant_id=? AND id=? FOR UPDATE",db.tenant(),r.channelId());
-            if(r.productId()!=0) db.one("SELECT id FROM ticket_product WHERE tenant_id=? AND channel_id=? AND id=?",db.tenant(),r.channelId(),r.productId());
-            var args=new Object[]{r.enabled(),r.beforeMinutes(),r.feeBps(),Objects.toString(r.note(),""),db.tenant(),r.channelId(),r.productId()};
-            if(db.list("SELECT id FROM ticket_refund_rule WHERE tenant_id=? AND channel_id=? AND product_id=?",db.tenant(),r.channelId(),r.productId()).isEmpty())
-                db.update("INSERT INTO ticket_refund_rule(enabled,before_minutes,fee_bps,note,tenant_id,channel_id,product_id) VALUES(?,?,?,?,?,?,?)",args);
-            else db.update("UPDATE ticket_refund_rule SET enabled=?,before_minutes=?,fee_bps=?,note=?,updated_at=CURRENT_TIMESTAMP WHERE tenant_id=? AND channel_id=? AND product_id=?",args);
-        });
+        db.tenant();
+        return Map.of("enabled",true,"beforeMinutes",0,"feeBps",0,"text",SUPPORT_REFUND_TEXT);
     }
     private Map<String,Object> own(String appid,long buyer,String orderId,boolean lock) {
         var channel=db.channel(appid);
@@ -69,14 +43,8 @@ public class TicketRefundService {
         if(!"PAID".equals(o.get("status"))) return "仅已付款订单可退款";
         if(Boolean.TRUE.equals(o.get("pickedUp"))) return "已取票，请联系客服核实";
         if(!"NONE".equals(o.get("refundStatus"))) return "此订单已有退款记录，请查看处理结果";
-        if(!Boolean.TRUE.equals(o.get("refundEnabled"))) return "下单时规则不支持退款";
-        if(o.get("performanceDate")!=null) {
-            LocalDate date=LocalDate.parse(o.get("performanceDate").toString());
-            LocalDateTime deadline=date.atTime(LocalTime.parse(string(o,"sessionTime"))).minusMinutes(number(o,"refundBeforeMinutes"));
-            if(!TicketScheduleService.now().isBefore(deadline)) return "已超过本订单可退票的时间";
-        } else if(number(o,"refundBeforeMinutes")>0) return "该门票没有可核对的演出日期，请联系客服";
         if(Boolean.TRUE.equals(o.get("simulatedPayment")) && !simulation) return "模拟退款仅能在测试环境处理";
-        if(refundAmount(o)<=0) return "当前规则下无可退金额，请联系客服";
+        if(refundAmount(o)<=0) return "订单无可退金额";
         return "";
     }
     static int refundAmount(Map<String,Object> o) {
@@ -86,7 +54,7 @@ public class TicketRefundService {
         var o=own(appid,buyer,orderId,false); var result=new LinkedHashMap<String,Object>();
         // Old mini-program versions also stop offering self-service applications.
         result.put("canApply",false); result.put("unavailableReason","如需退款，请联系客服并提供订单号。");
-        result.put("amount",refundAmount(o));result.put("fee",number(o,"amount")-refundAmount(o));result.put("ruleText",string(o,"refundRuleText"));
+        result.put("amount",refundAmount(o));result.put("fee",number(o,"amount")-refundAmount(o));result.put("ruleText",SUPPORT_REFUND_TEXT);
         var rows=db.list("SELECT id,channel_name,amount,fee,reason,status,review_note,simulated_payment,error_message,created_at,completed_at FROM ticket_refund WHERE tenant_id=? AND order_id=?",db.tenant(),orderId);
         result.put("refund",rows.isEmpty()?null:rows.get(0)); return result;
     }

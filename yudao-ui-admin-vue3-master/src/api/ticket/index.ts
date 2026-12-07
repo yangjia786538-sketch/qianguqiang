@@ -199,15 +199,6 @@ export const saveWechatCredential = (channelId: number, appSecret: string) =>
     inlineBusinessError: true
   })
 
-export interface RefundRule {
-  channelId: number
-  productId: number
-  enabled: boolean
-  beforeMinutes: number
-  feeBps: number
-  note: string
-  productName?: string
-}
 export interface TicketRefund {
   guestNameMasked?: string
   guestMobileMasked?: string
@@ -256,15 +247,6 @@ export const getRefunds = (params: {
   page: number
   orderId?: string
 }) => request.get<TicketRefund[]>({ url: '/ticket/refund/list', params })
-export const getRefundRules = (channelId: number) =>
-  request.get<RefundRule[]>({ url: '/ticket/refund/rules', params: { channelId } })
-export const getRefundProducts = (channelId: number) =>
-  request.get<{ id: number; name: string; sessionLabel: string }[]>({
-    url: '/ticket/refund/products',
-    params: { channelId }
-  })
-export const saveRefundRule = (data: RefundRule) =>
-  request.post({ url: '/ticket/refund/rule/save', data, inlineBusinessError: true })
 export const reviewRefund = (data: { id: string; approve: boolean; note: string }) =>
   request.post({ url: '/ticket/refund/review', data, inlineBusinessError: true })
 export const retryRefund = (id: string) =>

@@ -16,12 +16,6 @@ import static cn.iocoder.yudao.framework.common.util.servlet.ServletUtils.getCli
 public class AdminTicketRefundController {
     private final TicketRefundService refunds;
     public AdminTicketRefundController(TicketRefundService refunds){this.refunds=refunds;}
-    @GetMapping("/refund/rules") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
-    public CommonResult<?> rules(@RequestParam long channelId){return success(refunds.rules(channelId));}
-    @GetMapping("/refund/products") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
-    public CommonResult<?> products(@RequestParam long channelId){return success(refunds.products(channelId));}
-    @PostMapping("/refund/rule/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
-    public CommonResult<?> save(@RequestBody TicketRefundService.Rule r){refunds.saveRule(r);return success(true);}
     @GetMapping("/refund/list") @PreAuthorize("@ss.hasPermission('ticket:refund:query')")
     public CommonResult<?> list(@RequestParam(required=false) Long channelId,@RequestParam(required=false) String status,@RequestParam(defaultValue="1") int page,@RequestParam(required=false) String orderId){return success(refunds.list(channelId,status,page,orderId));}
     @GetMapping("/refund/order") @PreAuthorize("@ss.hasPermission('ticket:refund:query')")

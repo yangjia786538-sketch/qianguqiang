@@ -54,7 +54,7 @@
           <text class="heading">退款售后</text>
           <button class="support-button" @tap="support">联系客服退款 <text class="chevron">›</text></button>
         </view>
-        <text class="muted rule-copy">如需退款，请复制订单号发给客服，按下单时规则处理。</text>
+        <text class="muted rule-copy">如需退款，请复制订单号发给客服，客服核实后办理。</text>
         <text v-if="refundError" class="refund-error">{{ refundError }}</text>
         <template v-if="refundInfo?.refund">
           <view class="refund-box">

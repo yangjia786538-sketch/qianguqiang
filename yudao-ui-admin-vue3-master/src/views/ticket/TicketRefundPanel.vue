@@ -4,8 +4,8 @@
       ><div><h2>退款管理</h2><p>输入客服收到的订单号，核对后原路全额退款。</p></div
       ><el-button :loading="loading" @click="load">刷新</el-button></div
     >
-    <el-tabs v-model="section" class="refund-tabs">
-      <el-tab-pane label="退款记录" name="requests">
+    <div class="refund-content">
+      <section class="refund-records">
         <section class="manual-refund">
           <el-form class="lookup-form" @submit.prevent="lookupOrder">
             <el-form-item label="订单号">
@@ -71,6 +71,7 @@
             <el-alert v-else :title="refundOrder.unavailableReason" type="info" :closable="false" />
           </div>
         </section>
+        <h3 class="records-title">退款记录</h3>
         <div class="refund-filters"
           ><el-select
             v-model="status"
@@ -165,52 +166,8 @@
             >下一页</el-button
           ></div
         >
-      </el-tab-pane>
-      <el-tab-pane v-if="canConfig" label="退票规则" name="rules">
-        <el-empty v-if="!channelId" description="请在上方选择要配置的小程序" />
-        <template v-else
-          ><el-alert
-            title="用户联系客服，由后台按订单号退款。规则仅影响新订单，旧订单按下单时规则处理；仅支持未取票订单全额退款，不收手续费。"
-            type="info"
-            :closable="false"
-            show-icon
-          />
-          <el-alert v-if="ruleError" :title="ruleError" type="error" :closable="false" />
-          <el-form class="rule-form" label-position="top" v-loading="ruleLoading"
-            ><el-form-item label="适用范围"
-              ><el-select v-model="target" filterable style="width: 100%" @change="selectRule"
-                ><el-option label="这个小程序的默认规则" :value="0" /><el-option
-                  v-for="p in products"
-                  :key="p.id"
-                  :label="p.name + ' / ' + p.sessionLabel"
-                  :value="p.id" /></el-select
-            ></el-form-item>
-            <p v-if="target && !rules.some((r) => r.productId === target)" class="muted"
-              >该规格当前继承小程序默认规则。保存后将使用独立规则。</p
-            >
-            <el-form-item label="允许按规则退款"><el-switch v-model="form.enabled" /></el-form-item
-            ><el-form-item
-              label="退票截止时间：演出开始前多少分钟（0 表示开始前；无日期门票仅限取票前）"
-              ><el-input-number
-                v-model="form.beforeMinutes"
-                :min="0"
-                :max="525600"
-                :precision="0"
-                :disabled="!form.enabled"
-            /></el-form-item>
-
-            <el-button
-              v-hasPermi="['ticket:config:update']"
-              type="primary"
-              :loading="saving"
-              :disabled="ruleLoading || !!ruleError"
-              @click="saveRule"
-              >保存退票规则</el-button
-            ></el-form
-          >
-        </template>
-      </el-tab-pane>
-    </el-tabs>
+      </section>
+    </div>
     <el-dialog
       v-model="manualOpen"
       title="核对并原路退款"
@@ -331,12 +288,10 @@
 </template>
 <script setup lang="ts">
 import TicketVisitorInfo from './TicketVisitorInfo.vue'
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { checkPermi } from '@/utils/permission'
 import * as api from '@/api/ticket'
 const props = defineProps<{ channelId?: number; channelName?: string }>()
-const canConfig = computed(() => checkPermi(['ticket:config:query']))
 const labels: Record<string, string> = {
   APPLIED: '待处理（历史申请）',
   PROCESSING: '退款处理中',
@@ -344,8 +299,7 @@ const labels: Record<string, string> = {
   REJECTED: '已拒绝',
   FAILED: '退款失败'
 }
-const section = ref('requests'),
-  status = ref(''),
+const status = ref(''),
   page = ref(1),
   rows = ref<api.TicketRefund[]>([]),
   loading = ref(false),
@@ -427,8 +381,7 @@ async function submitManual() {
     } else await lookupOrder()
   }
 }
-let request = 0,
-  ruleRequest = 0
+let request = 0
 const yuan = (amount: number) => (amount / 100).toFixed(2)
 function changeStatus() {
   page.value = 1
@@ -461,64 +414,6 @@ async function load() {
     }
   } finally {
     if (key === request) loading.value = false
-  }
-}
-const rules = ref<api.RefundRule[]>([]),
-  products = ref<{ id: number; name: string; sessionLabel: string }[]>([]),
-  target = ref(0),
-  ruleLoading = ref(false),
-  ruleError = ref(''),
-  saving = ref(false)
-const form = reactive({ enabled: false, beforeMinutes: 0, note: '' })
-function selectRule() {
-  const r =
-    rules.value.find((r) => r.productId === target.value) ||
-    rules.value.find((r) => r.productId === 0)
-  form.enabled = r?.enabled || false
-  form.beforeMinutes = r?.beforeMinutes || 0
-  form.note = r?.note || ''
-}
-async function loadRules() {
-  const key = ++ruleRequest
-  ruleError.value = ''
-  rules.value = []
-  products.value = []
-  target.value = 0
-  if (!props.channelId || !canConfig.value) return
-  ruleLoading.value = true
-  try {
-    const [r, p] = await Promise.all([
-      api.getRefundRules(props.channelId),
-      api.getRefundProducts(props.channelId)
-    ])
-    if (key === ruleRequest) {
-      rules.value = r
-      products.value = p
-      selectRule()
-    }
-  } catch {
-    if (key === ruleRequest) ruleError.value = '退票规则加载失败，请重试'
-  } finally {
-    if (key === ruleRequest) ruleLoading.value = false
-  }
-}
-async function saveRule() {
-  if (!props.channelId || saving.value || ruleLoading.value) return
-  const channel = props.channelId
-  saving.value = true
-  try {
-    await api.saveRefundRule({
-      channelId: channel,
-      productId: target.value,
-      ...form,
-      feeBps: 0
-    })
-    ElMessage.success('规则已保存，仅对新订单生效')
-    if (channel === props.channelId) await loadRules()
-  } catch {
-    ElMessage.error('保存失败，请核对规则后重试')
-  } finally {
-    saving.value = false
   }
 }
 const selected = ref<api.TicketRefund>(),
@@ -591,12 +486,16 @@ watch(
     invalidateLookup()
     page.value = 1
     load()
-    loadRules()
   },
   { immediate: true }
 )
 </script>
 <style scoped>
+.records-title {
+  margin: 20px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
 .manual-refund {
   padding: 16px;
   margin: 4px 0 16px;
@@ -689,15 +588,5 @@ watch(
   align-items: center;
   gap: 14px;
   margin-top: 20px;
-}
-.rule-form {
-  max-width: 620px;
-  padding: 24px 0;
-}
-.refund-tabs :deep(.el-tabs__header) {
-  display: block !important;
-}
-.refund-tabs :deep(.el-tabs__content) {
-  overflow: visible;
 }
 </style>
