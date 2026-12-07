@@ -20,7 +20,9 @@
       ><el-button link @click="loadPaymentMode">重新读取支付模式</el-button></el-alert
     >
     <div v-if="canConfigure && !isOverview" class="workspace-breadcrumb">
-      <el-button :icon="ArrowLeft" :disabled="saving" @click="navigateMenu('channels')">返回小程序</el-button>
+      <el-button :icon="ArrowLeft" :disabled="saving" @click="navigateMenu('channels')"
+        >返回小程序</el-button
+      >
     </div>
     <div v-if="isOverview" class="ticket-header compact-app-header">
       <div class="app-title-line"
@@ -45,11 +47,17 @@
         ><el-button link type="primary" @click="loadChannels">重新加载小程序</el-button></el-alert
       >
       <div v-if="canConfigure && !isOverview && tab !== 'payments'" class="channel-selector">
-        <span>{{ tab === 'orders' ? '订单来源' : '当前小程序' }}</span>
+        <span>{{
+          ['orders', 'reports', 'refunds'].includes(tab) ? '来源小程序' : '当前小程序'
+        }}</span>
         <el-select
           :model-value="channelId"
-          :clearable="tab === 'orders' || tab === 'refunds' || tab === 'users'"
-          placeholder="选择要管理的小程序"
+          :clearable="['orders', 'reports', 'refunds', 'users'].includes(tab)"
+          :placeholder="
+            ['orders', 'reports', 'refunds', 'users'].includes(tab)
+              ? '全部小程序'
+              : '选择要管理的小程序'
+          "
           filterable
           :loading="channelsLoading"
           :disabled="saving"
@@ -60,9 +68,11 @@
                 ? manageChannel(id, tab)
                 : tab === 'refunds'
                   ? showAllRefunds()
-                  : tab === 'users'
-                    ? showAllUsers()
-                    : showAllOrders()
+                  : tab === 'reports'
+                    ? showAllReports()
+                    : tab === 'users'
+                      ? showAllUsers()
+                      : showAllOrders()
           "
         >
           <el-option v-for="c in channels" :key="c.id" :label="c.name" :value="c.id!" />
@@ -73,7 +83,7 @@
           effect="light"
           >{{ selectedChannel.enabled ? '已启用' : '待启用' }}</el-tag
         >
-        <span v-else-if="tab === 'orders' || tab === 'refunds' || tab === 'users'">全部小程序</span
+        <span v-else-if="['orders', 'reports', 'refunds', 'users'].includes(tab)">全部小程序</span
         ><el-button
           v-if="selectedChannel"
           v-hasPermi="['ticket:config:update']"
@@ -85,7 +95,9 @@
         >
       </div>
       <el-tabs v-model="tab">
-        <el-tab-pane v-if="canPaymentConfigure" label="微信支付" name="payments"><TicketPaymentSettings v-if="tab === 'payments'" ref="paymentSettingsRef" /></el-tab-pane>
+        <el-tab-pane v-if="canPaymentConfigure" label="微信支付" name="payments"
+          ><TicketPaymentSettings v-if="tab === 'payments'" ref="paymentSettingsRef"
+        /></el-tab-pane>
         <el-tab-pane v-if="isOverview" label="我的小程序" name="channels">
           <div class="apps-toolbar"
             ><el-input
@@ -288,11 +300,17 @@
           name="users"
           ><TicketUserPanel v-if="tab === 'users'" :channel-id="channelId"
         /></el-tab-pane>
+        <el-tab-pane
+          v-if="!isOverview && checkPermi(['ticket:order:query'])"
+          label="订单查看"
+          name="reports"
+          ><TicketOrderReport v-if="tab === 'reports'" :channel-id="channelId" :channels="channels"
+        /></el-tab-pane>
         <el-tab-pane v-if="!isOverview" label="订单与取票" name="orders">
           <div class="section-heading"
             ><div
               ><h2>{{ selectedChannel ? selectedChannel.name + '的订单' : '全部小程序的订单' }}</h2
-              ><p>按取票尾号查单，核对游客与场次后交票。</p></div
+              ><p>核对订单信息，直接在订单后办理退款。</p></div
             ></div
           >
           <el-form class="order-filters" inline @submit.prevent="searchOrders">
@@ -358,7 +376,7 @@
             />
             <el-table-column label="门票 / 场次" min-width="220" class-name="order-product-cell"
               ><template #default="{ row }"
-                >{{ row.productName }}<br /><small>{{ row.sessionLabel }}</small></template
+                >{{ row.productName }}<br /><small>{{ performanceText(row) }}</small></template
               ></el-table-column
             >
             <el-table-column label="金额 / 数量" width="125"
@@ -393,14 +411,27 @@
                 ><el-tag :type="row.status === 'PAID' ? 'success' : 'info'">{{
                   statusText(row)
                 }}</el-tag
-                ><small v-if="row.refundStatus && row.refundStatus !== 'NONE'" class="order-meta">{{
-                  refundStatusLabels[row.refundStatus]
-                }}</small></template
+                ><small
+                  v-if="
+                    row.refundStatus &&
+                    row.refundStatus !== 'NONE' &&
+                    refundStatusLabels[row.refundStatus] !== statusText(row)
+                  "
+                  class="order-meta"
+                  >{{ refundStatusLabels[row.refundStatus] }}</small
+                ></template
               ></el-table-column
             >
-            <el-table-column label="操作" width="100" fixed="right"
+            <el-table-column label="操作" width="125" fixed="right"
               ><template #default="{ row }">
-                <el-button type="primary" link @click="orderDetail = row">详情</el-button>
+                <el-button type="primary" link @click="openOrder(row)">详情</el-button>
+                <el-button
+                  v-if="canStartRefund(row) && canRefundOrder"
+                  type="primary"
+                  link
+                  @click="openOrder(row, true)"
+                  >退款</el-button
+                >
               </template></el-table-column
             >
           </el-table>
@@ -414,7 +445,7 @@
             ></div
           >
         </el-tab-pane>
-        <el-tab-pane v-if="checkPermi(['ticket:refund:query'])" label="退款管理" name="refunds"
+        <el-tab-pane v-if="checkPermi(['ticket:refund:query'])" label="退款记录" name="refunds"
           ><TicketRefundPanel
             v-if="tab === 'refunds'"
             :channel-id="channelId"
@@ -423,55 +454,7 @@
       </el-tabs>
     </div>
   </div>
-  <el-dialog
-    :model-value="!!orderDetail"
-    title="订单详情"
-    width="min(640px, 94vw)"
-    append-to-body
-    destroy-on-close
-    @close="orderDetail = undefined"
-  >
-    <template v-if="orderDetail">
-      <el-alert
-        v-if="orderDetail.simulatedPayment"
-        title="模拟支付订单，未发生真实扣款"
-        type="warning"
-        :closable="false"
-        style="margin-bottom: 16px"
-      />
-      <el-descriptions :column="1" border>
-        <el-descriptions-item label="订单号">{{ orderDetail.id }}</el-descriptions-item>
-        <el-descriptions-item label="来源小程序">{{
-          channelName(orderDetail.channelId)
-        }}</el-descriptions-item>
-        <el-descriptions-item label="门票">{{ orderDetail.productName }}</el-descriptions-item>
-        <el-descriptions-item label="日期 / 场次">{{
-          orderDetail.sessionLabel
-        }}</el-descriptions-item>
-        <el-descriptions-item label="购买数量"
-          ><span class="order-quantity" :class="{ 'multiple-tickets': orderDetail.quantity > 1 }"
-            >{{ orderDetail.quantity }}张</span
-          ></el-descriptions-item
-        >
-        <el-descriptions-item label="订单金额"
-          >¥{{ money(orderDetail.amount) }}</el-descriptions-item
-        >
-        <el-descriptions-item label="订单状态">{{ statusText(orderDetail) }}</el-descriptions-item>
-        <el-descriptions-item label="退款状态">{{
-          refundStatusLabels[orderDetail.refundStatus || 'NONE']
-        }}</el-descriptions-item>
-        <el-descriptions-item label="游客信息"
-          ><TicketVisitorInfo
-            :order-id="orderDetail.id"
-            :name="orderDetail.guestNameMasked"
-            :mobile="orderDetail.guestMobileMasked"
-            :id-card="orderDetail.guestIdMasked"
-            purpose="后台查看订单详情"
-        /></el-descriptions-item>
-      </el-descriptions>
-    </template>
-    <template #footer><el-button @click="orderDetail = undefined">关闭</el-button></template>
-  </el-dialog>
+  <TicketOrderDialog :key="channelId || 'all'" ref="orderDialogRef" @updated="loadOrders" />
   <el-dialog
     class="friendly-dialog"
     v-model="dialogOpen"
@@ -529,7 +512,12 @@
           ></el-form-item
         >
         <el-form-item label="景区导览图"
-          ><UploadImg v-model="form.mapUrl" width="220px" height="140px" optimize-image :image-max-edge="2560"
+          ><UploadImg
+            v-model="form.mapUrl"
+            width="220px"
+            height="140px"
+            optimize-image
+            :image-max-edge="2560"
             ><template #tip
               >上传清晰的景区导览图，支持 JPG、PNG，5MB
               以内。清空后小程序隐藏“景区图”入口。</template
@@ -569,7 +557,12 @@
             maxlength="80"
         /></el-form-item>
         <el-form-item label="门票封面（选填）" prop="coverUrl" :rules="imageRules"
-          ><UploadImg v-model="form.coverUrl" width="260px" height="130px" optimize-image :image-max-edge="1200"
+          ><UploadImg
+            v-model="form.coverUrl"
+            width="260px"
+            height="130px"
+            optimize-image
+            :image-max-edge="1200"
             ><template #empty><Picture /><span>点击上传门票图片</span></template
             ><template #tip>支持 JPG、PNG，5MB 以内。</template></UploadImg
           ><el-input
@@ -770,6 +763,9 @@
 
 <script setup lang="ts">
 import TicketUserPanel from './TicketUserPanel.vue'
+import TicketOrderReport from './TicketOrderReport.vue'
+import TicketOrderDialog from './TicketOrderDialog.vue'
+import { canStartRefund, orderStatus, performanceText } from './order-display'
 import TicketVisitorInfo from './TicketVisitorInfo.vue'
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, onBeforeRouteLeave } from 'vue-router'
@@ -808,7 +804,9 @@ async function navigateMenu(target: string) {
   if (goodsEditing.value && !(await goodsManagerRef.value?.leaveEditor())) return
   if (tab.value === 'payments' && !(await paymentSettingsRef.value?.leave())) return
   if (target === 'channels') showApps()
-  else if (target === 'payments') {
+  else if (target === 'reports') {
+    tab.value = 'reports'
+  } else if (target === 'payments') {
     tab.value = 'payments'
   } else if (target === 'refunds') {
     tab.value = 'refunds'
@@ -985,14 +983,19 @@ const dialogTitle = computed(
     })[editing.value]
 )
 const channelName = (id: number) => channels.value.find((c) => c.id === id)?.name || '小程序 #' + id
-const orderDetail = ref<api.TicketOrder>()
+const orderDialogRef = ref<InstanceType<typeof TicketOrderDialog>>()
+const canRefundOrder = computed(
+  () => checkPermi(['ticket:refund:query']) && checkPermi(['ticket:refund:review'])
+)
+function openOrder(row: api.TicketOrder, refund = false) {
+  const channel = channels.value.find((c) => c.id === row.channelId)
+  orderDialogRef.value?.open(
+    { ...row, channelName: row.channelName || channel?.name, appid: channel?.appid },
+    refund
+  )
+}
 const money = (fen: number) => (fen / 100).toFixed(2)
-const statusText = (row: api.TicketOrder) =>
-  row.status === 'PAID'
-    ? row.pickedUp
-      ? '已取票'
-      : '待取票'
-    : { WAITING: '待付款', CLOSED: '已关闭', REFUNDED: '已退款' }[row.status] || row.status
+const statusText = orderStatus
 async function loadOrders() {
   const request = ++orderRequest
   loading.value = true
@@ -1104,6 +1107,11 @@ function clearWorkspace() {
   suffix.value = ''
   pickupType.value = ''
   page.value = 1
+}
+function showAllReports() {
+  if (saving.value || !canConfigure.value) return
+  clearWorkspace()
+  tab.value = 'reports'
 }
 function showAllRefunds() {
   if (saving.value) return

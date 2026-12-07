@@ -85,8 +85,9 @@ const items = computed(() =>
       permission: 'ticket:config:query'
     },
     { key: 'users' as const, label: '用户管理', icon: List, permission: 'ticket:order:query' },
+    { key: 'reports' as const, label: '订单查看', icon: List, permission: 'ticket:order:query' },
     { key: 'orders' as const, label: '订单管理', icon: List, permission: 'ticket:order:query' },
-    { key: 'refunds' as const, label: '退款管理', icon: List, permission: 'ticket:refund:query' },
+    { key: 'refunds' as const, label: '退款记录', icon: List, permission: 'ticket:refund:query' },
     {
       key: 'supports' as const,
       label: '客服设置',

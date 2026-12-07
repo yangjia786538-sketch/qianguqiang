@@ -4,6 +4,7 @@ export type TicketSection =
   | 'home'
   | 'products'
   | 'calendar'
+  | 'reports'
   | 'orders'
   | 'refunds'
   | 'supports'
@@ -15,6 +16,7 @@ export const ticketSections = new Set<string>([
   'home',
   'products',
   'calendar',
+  'reports',
   'orders',
   'refunds',
   'users',

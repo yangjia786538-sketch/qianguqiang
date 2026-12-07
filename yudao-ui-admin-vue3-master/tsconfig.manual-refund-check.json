@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["types/**/*.d.ts", "src/types/**/*.d.ts", "src/views/ticket/TicketRefundPanel.vue", "src/api/ticket/index.ts"],
+  "include": ["types/**/*.d.ts", "src/types/**/*.d.ts", "src/views/ticket/TicketRefundPanel.vue", "src/views/ticket/TicketOrderDialog.vue", "src/views/ticket/TicketOrderReport.vue", "src/views/ticket/order-display.ts", "src/api/ticket/index.ts"],
   "exclude": ["node_modules", "dist"]
 }

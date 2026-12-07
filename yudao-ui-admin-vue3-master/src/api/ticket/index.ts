@@ -159,9 +159,12 @@ export interface TicketOrder {
   pickupSuffix: string
   pickedUp: boolean
   createdAt: string | number
+  paidAt?: string | number
+  channelName?: string
+  appid?: string
   simulatedPayment?: boolean
   scheduleId?: number
-  performanceDate?: string
+  performanceDate?: string | number
   sessionTime?: string
   unit?: string
 }
