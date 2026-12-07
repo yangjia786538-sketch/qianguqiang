@@ -65,4 +65,64 @@ class TicketRefundServiceTest {
   TenantContextHolder.setTenantId(2L);assertThrows(RuntimeException.class,()->refunds.list(null,"",1));
  }
 
+ @Test void customerDetailIsReadOnlyAndLegacyApplicationEndpointIsClosed(){
+  rule(true,0);String id=paid();assertEquals(false,refunds.detail(APP,11,id).get("canApply"));
+  var controller=new cn.iocoder.yudao.module.ticket.controller.app.AppTicketRefundController(refunds);
+  assertThrows(RuntimeException.class,()->controller.apply(new cn.iocoder.yudao.module.ticket.controller.app.AppTicketRefundController.Apply(APP,id,"change")));
+  assertEquals(0,number(db.one("SELECT COUNT(*) AS count FROM ticket_refund"),"count"));verifyNoInteractions(gateway);
+ }
+ @Test void lookupShowsSourceAndMaskedVisitorWithoutPaymentSecrets(){
+  rule(true,0);String id=paid();db.update("UPDATE ticket_order SET guest_name_masked='T*',guest_mobile_masked='138****1234',guest_cipher='private-test' WHERE id=?",id);
+  var preview=refunds.lookup("  "+id+"  ",1L);
+  assertEquals(APP,preview.get("appid"));assertEquals("小程序A",preview.get("channelName"));assertEquals(true,preview.get("canRefund"));
+  assertEquals("138****1234",preview.get("guestMobileMasked"));assertFalse(preview.containsKey("guestCipher"));assertFalse(preview.containsKey("identityId"));assertFalse(preview.containsKey("payAppKey"));
+  assertThrows(RuntimeException.class,()->refunds.lookup(id,2L));TenantContextHolder.setTenantId(2L);assertThrows(RuntimeException.class,()->refunds.lookup(id,null));
+ }
+ @Test void manualRefundIsImmediateAuditedAndIdempotent(){
+  rule(true,0);String id=paid();String r=refunds.manual(id,1,12000,"customer contacted",99,"ip");
+  assertEquals(r,refunds.manual(id,1,12000,"customer contacted",99,"ip"));
+  assertEquals("REFUNDED",order(id).get("status"));assertEquals(1,number(db.one("SELECT COUNT(*) AS count FROM ticket_refund"),"count"));
+  var stored=db.one("SELECT * FROM ticket_refund WHERE id=?",r);assertEquals(APP,stored.get("appid"));assertEquals("小程序A",stored.get("channelName"));assertEquals(99,number(stored,"reviewedBy"));assertEquals(0,number(stored,"fee"));
+  assertEquals("MANUAL_REFUND",refunds.logs(r).get(0).get("action"));assertEquals(99,number(refunds.logs(r).get(0),"operatorId"));
+  assertEquals(0,number(db.one("SELECT sold FROM ticket_product WHERE id=1"),"sold"));verifyNoInteractions(gateway,mapper,pay);
+ }
+ @Test void manualRejectsWrongSourceAmountMissingReasonAndChangedRules(){
+  rule(true,0);String id=paid();
+  assertThrows(RuntimeException.class,()->refunds.manual(id,2,12000,"reason",99,"ip"));
+  assertThrows(RuntimeException.class,()->refunds.manual(id,1,1,"reason",99,"ip"));
+  assertThrows(RuntimeException.class,()->refunds.manual(id,1,12000," ",99,"ip"));
+  assertThrows(RuntimeException.class,()->refunds.manual(id,1,12000,"x".repeat(501),99,"ip"));
+  assertEquals(0,number(db.one("SELECT COUNT(*) AS count FROM ticket_refund"),"count"));
+  rule(false,0);refunds.manual(id,1,12000,"snapshot allowed",99,"ip");String blocked=paid();
+  assertEquals(false,refunds.lookup(blocked,null).get("canRefund"));assertThrows(RuntimeException.class,()->refunds.manual(blocked,1,12000,"disabled",99,"ip"));
+ }
+ @Test void manualRespectsPaidPickupAndDeadlineAndProductionSimulationGuard(){
+  rule(true,0);String id=paid();db.update("UPDATE ticket_order SET performance_date='2020-01-01',session_time='13:00' WHERE id=?",id);
+  assertThrows(RuntimeException.class,()->refunds.manual(id,1,12000,"expired",99,"ip"));
+  String picked=paid();tx.executeWithoutResult(t->orders.pickup(picked,1));assertThrows(RuntimeException.class,()->refunds.manual(picked,1,12000,"picked",99,"ip"));
+  String unpaid=tx.execute(t->string(orders.create(11,new TicketRequests.CreateOrder(APP,1L,1,UUID.randomUUID().toString(),"PHONE","123456"),"ip"),"id"));
+  assertThrows(RuntimeException.class,()->refunds.manual(unpaid,1,12000,"unpaid",99,"ip"));
+  String test=paid();ReflectionTestUtils.setField(refunds,"simulation",false);assertThrows(RuntimeException.class,()->refunds.manual(test,1,12000,"test",99,"ip"));verifyNoInteractions(gateway);
+ }
+ @Test void manualUsesOriginalPaymentRouteAndWaitsForGateway(){
+  rule(true,0);String id=paid();real(id);db.update("UPDATE ticket_channel SET pay_app_key='replacement',enabled=false WHERE id=1");
+  String r=refunds.manual(id,1,12000,"customer contacted",99,"ip");
+  assertEquals("app1",submitted.getAppKey());assertEquals(id,submitted.getMerchantOrderId());assertEquals(12000,submitted.getPrice());assertEquals("PROCESSING",order(id).get("refundStatus"));
+  remote.get(500L).setStatus(10);refunds.sync(r,500L);assertEquals("REFUNDED",order(id).get("status"));
+ }
+ @Test void manualAndPickupRaceHasOneWinner()throws Exception{
+  rule(true,0);String id=paid();var pool=Executors.newFixedThreadPool(2);var gate=new CountDownLatch(1);var wins=new java.util.concurrent.atomic.AtomicInteger();
+  try{var a=pool.submit(()->{TenantContextHolder.setTenantId(1L);try{gate.await();refunds.manual(id,1,12000,"reason",99,"ip");wins.incrementAndGet();}catch(Exception ignored){}finally{TenantContextHolder.clear();}});
+   var b=pool.submit(()->{TenantContextHolder.setTenantId(1L);try{gate.await();tx.executeWithoutResult(t->orders.pickup(id,1));wins.incrementAndGet();}catch(Exception ignored){}finally{TenantContextHolder.clear();}});
+   gate.countDown();a.get(10,TimeUnit.SECONDS);b.get(10,TimeUnit.SECONDS);assertEquals(1,wins.get());
+  }finally{pool.shutdownNow();}
+ }
+ @Test void repeatedManualConfirmationHasOneRefundAndOneStockReversal()throws Exception{
+  rule(true,0);String id=paid();var pool=Executors.newFixedThreadPool(2);var gate=new CountDownLatch(1);
+  try{java.util.concurrent.Callable<String> action=()->{TenantContextHolder.setTenantId(1L);try{gate.await();return refunds.manual(id,1,12000,"reason",99,"ip");}finally{TenantContextHolder.clear();}};
+   var a=pool.submit(action);var b=pool.submit(action);gate.countDown();assertEquals(a.get(10,TimeUnit.SECONDS),b.get(10,TimeUnit.SECONDS));
+   assertEquals(1,number(db.one("SELECT COUNT(*) AS count FROM ticket_refund"),"count"));assertEquals(0,number(db.one("SELECT sold FROM ticket_product WHERE id=1"),"sold"));
+  }finally{pool.shutdownNow();}
+ }
+
 }

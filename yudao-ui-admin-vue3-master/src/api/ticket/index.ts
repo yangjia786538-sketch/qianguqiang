@@ -230,8 +230,32 @@ export interface TicketRefund {
   createdAt: string
   completedAt?: string
 }
-export const getRefunds = (params: { channelId?: number; status?: string; page: number }) =>
-  request.get<TicketRefund[]>({ url: '/ticket/refund/list', params })
+export interface RefundOrder extends TicketOrder {
+  channelName: string
+  appid: string
+  canRefund: boolean
+  unavailableReason: string
+  refundRuleText: string
+  refundAmount: number
+}
+export const getRefundOrder = (orderId: string, channelId?: number) =>
+  request.get<RefundOrder>({
+    url: '/ticket/refund/order',
+    params: { orderId, channelId },
+    inlineBusinessError: true
+  })
+export const manualRefund = (data: {
+  orderId: string
+  channelId: number
+  amount: number
+  reason: string
+}) => request.post<string>({ url: '/ticket/refund/manual', data, inlineBusinessError: true })
+export const getRefunds = (params: {
+  channelId?: number
+  status?: string
+  page: number
+  orderId?: string
+}) => request.get<TicketRefund[]>({ url: '/ticket/refund/list', params })
 export const getRefundRules = (channelId: number) =>
   request.get<RefundRule[]>({ url: '/ticket/refund/rules', params: { channelId } })
 export const getRefundProducts = (channelId: number) =>

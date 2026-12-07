@@ -1,11 +1,76 @@
 <template>
   <section class="refund-panel">
     <div class="refund-heading"
-      ><div><h2>退票 / 退款订单</h2><p>按来源小程序审核，退款始终关联原支付订单。</p></div
+      ><div><h2>退款管理</h2><p>输入客服收到的订单号，核对后原路全额退款。</p></div
       ><el-button :loading="loading" @click="load">刷新</el-button></div
     >
     <el-tabs v-model="section" class="refund-tabs">
-      <el-tab-pane label="退款申请" name="requests">
+      <el-tab-pane label="退款记录" name="requests">
+        <section class="manual-refund">
+          <el-form class="lookup-form" @submit.prevent="lookupOrder">
+            <el-form-item label="订单号">
+              <el-input
+                v-model="orderQuery"
+                clearable
+                maxlength="64"
+                placeholder="粘贴完整订单号"
+                :disabled="busy"
+                @input="invalidateLookup"
+              />
+            </el-form-item>
+            <el-button
+              native-type="submit"
+              type="primary"
+              :loading="lookupLoading"
+              :disabled="busy || !orderQuery.trim()"
+              >查询订单</el-button
+            >
+            <span class="muted">{{ channelName || '全部小程序' }}</span>
+          </el-form>
+          <el-alert v-if="lookupError" :title="lookupError" type="error" :closable="false" />
+          <div v-if="refundOrder" class="lookup-result">
+            <div class="lookup-summary">
+              <div
+                ><strong>{{ refundOrder.channelName }}</strong
+                ><small class="subline">{{ refundOrder.appid }}</small></div
+              >
+              <div
+                ><strong>{{ refundOrder.productName }}</strong
+                ><small class="subline"
+                  >{{ refundOrder.performanceDate }}
+                  {{ refundOrder.sessionTime || refundOrder.sessionLabel }} ·
+                  {{ refundOrder.quantity }}{{ refundOrder.unit || '张' }}</small
+                ></div
+              >
+              <div
+                ><small class="subline">实付 / 全额退回</small
+                ><strong class="lookup-amount">¥{{ yuan(refundOrder.amount) }}</strong></div
+              >
+              <el-tag v-if="refundOrder.simulatedPayment" type="warning">测试订单</el-tag>
+            </div>
+            <div class="lookup-order-id">订单号：{{ refundOrder.id }}</div>
+            <p class="muted"
+              >{{ refundOrder.guestNameMasked }} {{ refundOrder.guestMobileMasked }}</p
+            >
+            <div v-if="refundOrder.canRefund" class="manual-actions">
+              <el-input
+                v-model="manualReason"
+                maxlength="500"
+                show-word-limit
+                placeholder="填写客服核实的退款原因"
+                :disabled="busy"
+              />
+              <el-button
+                v-hasPermi="['ticket:refund:review']"
+                type="primary"
+                :disabled="busy || !manualReason.trim()"
+                @click="openManual"
+                >确认退款</el-button
+              >
+            </div>
+            <el-alert v-else :title="refundOrder.unavailableReason" type="info" :closable="false" />
+          </div>
+        </section>
         <div class="refund-filters"
           ><el-select
             v-model="status"
@@ -21,7 +86,7 @@
           ><span>当前范围：{{ channelName || '全部小程序' }}</span></div
         >
         <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
-        <el-table v-loading="loading" :data="rows" row-key="id" empty-text="暂无退款申请">
+        <el-table v-loading="loading" :data="rows" row-key="id" empty-text="暂无退款记录">
           <el-table-column label="来源小程序" min-width="170" fixed="left"
             ><template #default="{ row }"
               ><strong>{{ row.channelName }}</strong
@@ -42,16 +107,16 @@
                 :name="row.guestNameMasked"
                 :mobile="row.guestMobileMasked"
                 :id-card="row.guestIdMasked"
-                purpose="退票退款审核与游客联系" /></template
+                purpose="退票退款核对与游客联系" /></template
           ></el-table-column>
-          <el-table-column label="申请金额" width="145"
+          <el-table-column label="退款金额" width="145"
             ><template #default="{ row }"
               ><strong>¥{{ yuan(row.amount) }}</strong
               ><small class="subline">实付 ¥{{ yuan(row.paidAmount) }}</small
               ><small class="subline">全额退款 · 不收手续费</small></template
             ></el-table-column
           >
-          <el-table-column label="申请原因" prop="reason" min-width="150" show-overflow-tooltip />
+          <el-table-column label="退款原因" prop="reason" min-width="150" show-overflow-tooltip />
           <el-table-column label="状态" width="160"
             ><template #default="{ row }"
               ><el-tag
@@ -63,7 +128,7 @@
               ><small class="subline">{{ row.errorMessage || row.reviewNote }}</small></template
             ></el-table-column
           >
-          <el-table-column label="申请时间" prop="createdAt" min-width="175" />
+          <el-table-column label="发起时间" prop="createdAt" min-width="175" />
           <el-table-column label="操作" width="190" fixed="right"
             ><template #default="{ row }"
               ><template v-if="row.status === 'APPLIED'"
@@ -105,7 +170,7 @@
         <el-empty v-if="!channelId" description="请在上方选择要配置的小程序" />
         <template v-else
           ><el-alert
-            title="新规则仅影响之后创建的订单，旧订单继续按下单时规则处理。未取票才可申请，全部申请均需人工审核。"
+            title="用户联系客服，由后台按订单号退款。规则仅影响新订单，旧订单按下单时规则处理；仅支持未取票订单全额退款，不收手续费。"
             type="info"
             :closable="false"
             show-icon
@@ -123,9 +188,9 @@
             <p v-if="target && !rules.some((r) => r.productId === target)" class="muted"
               >该规格当前继承小程序默认规则。保存后将使用独立规则。</p
             >
-            <el-form-item label="允许用户申请退款"
-              ><el-switch v-model="form.enabled" /></el-form-item
-            ><el-form-item label="至少提前多少分钟申请（0 表示演出开始前；无日期门票仅限取票前）"
+            <el-form-item label="允许按规则退款"><el-switch v-model="form.enabled" /></el-form-item
+            ><el-form-item
+              label="退票截止时间：演出开始前多少分钟（0 表示开始前；无日期门票仅限取票前）"
               ><el-input-number
                 v-model="form.beforeMinutes"
                 :min="0"
@@ -146,6 +211,64 @@
         </template>
       </el-tab-pane>
     </el-tabs>
+    <el-dialog
+      v-model="manualOpen"
+      title="核对并原路退款"
+      width="540px"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!busy"
+      :show-close="!busy"
+      :before-close="
+        (done) => {
+          if (!busy) done()
+        }
+      "
+    >
+      <template v-if="manualSelected">
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="来源小程序"
+            >{{ manualSelected.channelName
+            }}<small class="subline">{{ manualSelected.appid }}</small></el-descriptions-item
+          >
+          <el-descriptions-item label="订单号">{{ manualSelected.id }}</el-descriptions-item>
+          <el-descriptions-item label="门票"
+            >{{ manualSelected.productName }} ·
+            {{ manualSelected.sessionLabel }}</el-descriptions-item
+          >
+          <el-descriptions-item label="演出时间"
+            >{{ manualSelected.performanceDate || '无指定日期' }}
+            {{ manualSelected.sessionTime }}</el-descriptions-item
+          >
+          <el-descriptions-item label="退款金额"
+            ><strong>¥{{ yuan(manualSelected.amount) }}</strong> ·
+            全额退回，不收手续费</el-descriptions-item
+          >
+          <el-descriptions-item label="退款原因">{{ confirmedReason }}</el-descriptions-item>
+        </el-descriptions>
+        <el-alert
+          class="manual-notice"
+          :title="
+            manualSelected.simulatedPayment
+              ? '测试订单：仅模拟退款，无真实资金退回。'
+              : '确认后向原支付渠道发起退款，到账结果以支付渠道通知为准。'
+          "
+          type="warning"
+          :closable="false"
+          show-icon
+        />
+      </template>
+      <el-alert v-if="manualError" :title="manualError" type="error" :closable="false" />
+      <template #footer
+        ><el-button :disabled="busy" @click="manualOpen = false">取消</el-button
+        ><el-button
+          type="primary"
+          :loading="busy"
+          :disabled="!manualSelected?.canRefund"
+          @click="submitManual"
+          >{{ manualSelected?.simulatedPayment ? '确认模拟退款' : '确认原路退款' }}</el-button
+        ></template
+      >
+    </el-dialog>
     <el-dialog
       v-model="reviewOpen"
       :title="approve ? '审核通过并退款' : '拒绝退款申请'"
@@ -215,7 +338,7 @@ import * as api from '@/api/ticket'
 const props = defineProps<{ channelId?: number; channelName?: string }>()
 const canConfig = computed(() => checkPermi(['ticket:config:query']))
 const labels: Record<string, string> = {
-  APPLIED: '待审核',
+  APPLIED: '待处理（历史申请）',
   PROCESSING: '退款处理中',
   SUCCESS: '已退款',
   REJECTED: '已拒绝',
@@ -227,6 +350,83 @@ const section = ref('requests'),
   rows = ref<api.TicketRefund[]>([]),
   loading = ref(false),
   error = ref('')
+const orderQuery = ref(''),
+  lookupLoading = ref(false),
+  lookupError = ref('')
+const refundOrder = ref<api.RefundOrder>(),
+  manualReason = ref('')
+const manualOpen = ref(false),
+  manualSelected = ref<api.RefundOrder>()
+const confirmedReason = ref(''),
+  manualError = ref('')
+let lookupRequest = 0
+function invalidateLookup() {
+  ++lookupRequest
+  lookupLoading.value = false
+  refundOrder.value = undefined
+  lookupError.value = ''
+  manualReason.value = ''
+  if (!busy.value) {
+    manualOpen.value = false
+    manualSelected.value = undefined
+  }
+}
+async function lookupOrder() {
+  if (busy.value || lookupLoading.value || !orderQuery.value.trim()) return
+  const key = ++lookupRequest
+  const id = orderQuery.value.trim(),
+    channel = props.channelId
+  refundOrder.value = undefined
+  lookupError.value = ''
+  manualReason.value = ''
+  lookupLoading.value = true
+  try {
+    const result = await api.getRefundOrder(id, channel)
+    if (key === lookupRequest) refundOrder.value = result
+  } catch {
+    if (key === lookupRequest)
+      lookupError.value = '未查到可访问的订单，请核对完整订单号及小程序范围'
+  } finally {
+    if (key === lookupRequest) lookupLoading.value = false
+  }
+  if (key === lookupRequest) {
+    page.value = 1
+    await load()
+  }
+}
+function openManual() {
+  if (busy.value || !refundOrder.value?.canRefund || !manualReason.value.trim()) return
+  manualSelected.value = { ...refundOrder.value }
+  confirmedReason.value = manualReason.value.trim()
+  manualError.value = ''
+  manualOpen.value = true
+}
+async function submitManual() {
+  const order = manualSelected.value
+  if (busy.value || !manualOpen.value || !order?.canRefund || !confirmedReason.value) return
+  busy.value = true
+  manualError.value = ''
+  try {
+    await api.manualRefund({
+      orderId: order.id,
+      channelId: order.channelId,
+      amount: order.amount,
+      reason: confirmedReason.value
+    })
+    manualOpen.value = false
+    ElMessage.success(order.simulatedPayment ? '模拟退款已处理' : '退款已发起，请以到账结果为准')
+  } catch {
+    manualError.value = '退款结果尚未确认，请关闭弹窗后重新查单，勿重复操作'
+  } finally {
+    // Re-query even after a timeout: the server may already have accepted this refund.
+    if (refundOrder.value?.id === order.id) refundOrder.value = undefined
+    busy.value = false
+    if (manualError.value) {
+      if (manualSelected.value) manualSelected.value.canRefund = false
+      await load()
+    } else await lookupOrder()
+  }
+}
 let request = 0,
   ruleRequest = 0
 const yuan = (amount: number) => (amount / 100).toFixed(2)
@@ -250,7 +450,8 @@ async function load() {
     const list = await api.getRefunds({
       channelId: props.channelId,
       status: status.value || undefined,
-      page: page.value
+      page: page.value,
+      orderId: orderQuery.value.trim() || undefined
     })
     if (key === request) rows.value = list
   } catch {
@@ -387,6 +588,7 @@ async function showLogs(row: api.TicketRefund) {
 watch(
   () => props.channelId,
   () => {
+    invalidateLookup()
     page.value = 1
     load()
     loadRules()
@@ -395,6 +597,62 @@ watch(
 )
 </script>
 <style scoped>
+.manual-refund {
+  padding: 16px;
+  margin: 4px 0 16px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 10px;
+  background: var(--el-fill-color-blank);
+}
+.lookup-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.lookup-form :deep(.el-form-item) {
+  margin: 0;
+  flex: 0 1 440px;
+}
+.lookup-form :deep(.el-input) {
+  width: 100%;
+}
+.lookup-result {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.lookup-summary {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(220px, 2fr) auto auto;
+  align-items: center;
+  gap: 16px;
+}
+.lookup-order-id {
+  margin-top: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.lookup-amount {
+  color: var(--el-color-primary);
+  font-size: 22px;
+}
+.manual-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+.manual-actions :deep(.el-input) {
+  max-width: 640px;
+}
+.manual-notice {
+  margin-top: 16px;
+}
+@media (max-width: 900px) {
+  .lookup-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+}
 .refund-heading {
   display: flex;
   justify-content: space-between;

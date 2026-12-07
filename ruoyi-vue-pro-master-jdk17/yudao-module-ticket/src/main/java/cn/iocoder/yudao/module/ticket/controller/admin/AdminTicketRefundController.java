@@ -23,7 +23,12 @@ public class AdminTicketRefundController {
     @PostMapping("/refund/rule/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
     public CommonResult<?> save(@RequestBody TicketRefundService.Rule r){refunds.saveRule(r);return success(true);}
     @GetMapping("/refund/list") @PreAuthorize("@ss.hasPermission('ticket:refund:query')")
-    public CommonResult<?> list(@RequestParam(required=false) Long channelId,@RequestParam(required=false) String status,@RequestParam(defaultValue="1") int page){return success(refunds.list(channelId,status,page));}
+    public CommonResult<?> list(@RequestParam(required=false) Long channelId,@RequestParam(required=false) String status,@RequestParam(defaultValue="1") int page,@RequestParam(required=false) String orderId){return success(refunds.list(channelId,status,page,orderId));}
+    @GetMapping("/refund/order") @PreAuthorize("@ss.hasPermission('ticket:refund:query')")
+    public CommonResult<?> order(@RequestParam String orderId,@RequestParam(required=false) Long channelId){return success(refunds.lookup(orderId,channelId));}
+    public record Manual(String orderId,long channelId,long amount,String reason){}
+    @PostMapping("/refund/manual") @PreAuthorize("@ss.hasPermission('ticket:refund:review')")
+    public CommonResult<?> manual(@RequestBody Manual r){return success(refunds.manual(r.orderId(),r.channelId(),r.amount(),r.reason(),getLoginUserId(),getClientIP()));}
     @GetMapping("/refund/logs") @PreAuthorize("@ss.hasPermission('ticket:refund:query')")
     public CommonResult<?> logs(@RequestParam String id){return success(refunds.logs(id));}
     public record Review(String id,boolean approve,String note){}

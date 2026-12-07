@@ -13,5 +13,8 @@ public class AppTicketRefundController {
     public AppTicketRefundController(TicketRefundService refunds){this.refunds=refunds;}
     @GetMapping("/get") public CommonResult<?> get(@RequestParam String appid,@RequestParam String orderId){return success(refunds.detail(appid,getLoginUserId(),orderId));}
     public record Apply(String appid,String orderId,String reason){}
-    @PostMapping("/apply") public CommonResult<?> apply(@RequestBody Apply r){return success(refunds.apply(r.appid(),getLoginUserId(),r.orderId(),r.reason()));}
+    @PostMapping("/apply") public CommonResult<?> apply(@RequestBody Apply r){
+        cn.iocoder.yudao.module.ticket.service.TicketStore.require(false,"请联系客服并提供订单号，由客服处理退款");
+        return success(false);
+    }
 }

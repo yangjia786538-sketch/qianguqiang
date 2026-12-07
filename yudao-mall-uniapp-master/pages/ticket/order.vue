@@ -52,9 +52,9 @@
       <view class="card section refund-section">
         <view class="section-heading">
           <text class="heading">退款售后</text>
-          <button class="support-button" @tap="support">联系客服 <text class="chevron">›</text></button>
+          <button class="support-button" @tap="support">联系客服退款 <text class="chevron">›</text></button>
         </view>
-        <text class="muted rule-copy">{{ !refundInfo?.refund && !refundInfo?.canApply && refundInfo?.unavailableReason || order.refundRuleText || '此订单不支持自助退款，请联系客服' }}</text>
+        <text class="muted rule-copy">如需退款，请复制订单号发给客服，按下单时规则处理。</text>
         <text v-if="refundError" class="refund-error">{{ refundError }}</text>
         <template v-if="refundInfo?.refund">
           <view class="refund-box">
@@ -63,26 +63,11 @@
               <text class="refund-amount">¥{{ money(refundInfo.refund.amount) }}</text>
             </view>
             <text class="muted">全额退款，不收手续费 · {{ refundInfo.refund.channelName }}</text>
-            <text class="muted">申请原因：{{ refundInfo.refund.reason }}</text>
-            <text v-if="refundInfo.refund.reviewNote" class="muted">审核说明：{{ refundInfo.refund.reviewNote }}</text>
+            <text class="muted">退款原因：{{ refundInfo.refund.reason }}</text>
+            <text v-if="refundInfo.refund.reviewNote" class="muted">处理说明：{{ refundInfo.refund.reviewNote }}</text>
             <text v-if="refundInfo.refund.errorMessage" class="refund-error">{{ refundInfo.refund.errorMessage }}</text>
             <text v-if="refundInfo.refund.simulatedPayment" class="muted">模拟退款，无真实资金退回</text>
           </view>
-        </template>
-        <template v-else-if="refundInfo?.canApply">
-          <view v-if="!refundExpanded" class="refund-entry">
-            <text class="muted">全额退回 · 不收手续费</text>
-            <button class="refund-toggle" :disabled="busy" @tap="refundExpanded = true">申请退款</button>
-          </view>
-          <template v-else>
-            <view class="refund-estimate">
-              <text class="estimate-label">预计退回 <text class="estimate-val">¥{{ money(refundInfo.amount) }}</text></text>
-              <button class="collapse-button" :disabled="refundBusy" @tap="refundExpanded = false">收起</button>
-            </view>
-            <textarea v-model="refundReason" class="refund-reason" maxlength="500" placeholder="填写退款原因" :disabled="refundBusy" />
-            <button class="refund-apply" :disabled="refundBusy || busy" :loading="refundBusy" @tap="requestRefund">提交退款申请</button>
-            <text class="muted refund-hint">审核通过后原路全额退回，不收手续费。</text>
-          </template>
         </template>
       </view>
 
@@ -95,10 +80,9 @@
 <script setup>
 import { ref } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
-import { ensureLogin, loadOrder, payOrder, money, statusText, showError, loadRefund, applyRefund, refundLabels } from '@/ticket/api';
+import { ensureLogin, loadOrder, payOrder, money, statusText, showError, loadRefund, refundLabels } from '@/ticket/api';
 import { orderTicketTitle, orderTicketSpecification } from '@/ticket/presentation';
-const refundInfo = ref(); const refundReason = ref(''); const refundBusy = ref(false); const refundError = ref('');
-const refundExpanded = ref(false);
+const refundInfo = ref(); const refundError = ref('');
 const paymentPending = ref(false);
 const order = ref(); const error = ref(''); const busy = ref(false); let id;
 async function refresh() {
@@ -115,16 +99,6 @@ async function pay() {
   try { await ensureLogin(); const result = await payOrder(id); paymentPending.value = result.pending; if(result.order) order.value = result.order; }
   catch (e) { showError(e); }
   finally { busy.value = false; await refresh(); }
-}
-async function requestRefund() {
-  if (refundBusy.value || busy.value || !refundInfo.value?.canApply) return;
-  if (!refundReason.value.trim()) { showError(new Error('请填写退款原因')); return; }
-  refundBusy.value = true;
-  try {
-    const result = await new Promise(resolve => uni.showModal({ title: '确认申请退款', content: `预计退回 ¥${money(refundInfo.value.amount)}，不收手续费。提交后暂停取票，由后台审核。`, success: resolve, fail: () => resolve({confirm:false}) }));
-    if (!result.confirm) return;
-    await applyRefund(id, refundReason.value.trim()); refundReason.value = ''; uni.showToast({title:'已提交，等待审核',icon:'none'});
-  } catch(e) { showError(e); } finally { refundBusy.value = false; await refresh(); }
 }
 function copy() { uni.setClipboardData({ data: order.value.id }); }
 function support() { uni.switchTab({ url: '/pages/ticket/support' }); }

@@ -35,9 +35,9 @@ public class TicketRefundService {
         var rows=db.list("SELECT enabled,before_minutes,fee_bps,note FROM ticket_refund_rule WHERE tenant_id=? AND channel_id=? AND product_id IN (0,?) ORDER BY product_id DESC",db.tenant(),channel,product);
         boolean enabled=!rows.isEmpty() && Boolean.TRUE.equals(rows.get(0).get("enabled"));
         int minutes=rows.isEmpty()?0:(int)number(rows.get(0),"beforeMinutes"), fee=0;
-        String text=enabled?"未取票可申请整单退款，需后台审核。"+(minutes>0?"须在演出前"+minutes+"分钟申请。":"须在演出开始前申请；无日期门票须在取票前申请。")
+        String text=enabled?"退票请联系客服并提供订单号，未取票可按规则整单退款。"+(minutes>0?"须在演出前"+minutes+"分钟联系客服。":"须在演出开始前联系客服；无日期门票须在取票前联系。")
                 +(fee==0?"不收手续费。":"手续费为实付金额的"+new java.math.BigDecimal(fee).movePointLeft(2).stripTrailingZeros().toPlainString()+"%。")
-                :"此订单不支持自助退款，请联系客服";
+                :"退票请联系客服，按下单时规则处理。";
         if(!rows.isEmpty() && !string(rows.get(0),"note").isBlank()) text+=" "+string(rows.get(0),"note");
         return Map.of("enabled",enabled,"beforeMinutes",minutes,"feeBps",fee,"text",text);
     }
@@ -66,14 +66,14 @@ public class TicketRefundService {
         return db.one("SELECT * FROM ticket_order WHERE tenant_id=? AND channel_id=? AND identity_id=? AND id=?"+(lock?" FOR UPDATE":""),db.tenant(),number(channel,"id"),buyer,orderId);
     }
     private String unavailable(Map<String,Object> o) {
-        if(!"PAID".equals(o.get("status"))) return "仅已付款订单可申请退款";
+        if(!"PAID".equals(o.get("status"))) return "仅已付款订单可退款";
         if(Boolean.TRUE.equals(o.get("pickedUp"))) return "已取票，请联系客服核实";
-        if(!"NONE".equals(o.get("refundStatus"))) return "此订单已有退款申请，请查看处理结果";
-        if(!Boolean.TRUE.equals(o.get("refundEnabled"))) return "此订单不支持自助退款，请联系客服";
+        if(!"NONE".equals(o.get("refundStatus"))) return "此订单已有退款记录，请查看处理结果";
+        if(!Boolean.TRUE.equals(o.get("refundEnabled"))) return "下单时规则不支持退款";
         if(o.get("performanceDate")!=null) {
             LocalDate date=LocalDate.parse(o.get("performanceDate").toString());
             LocalDateTime deadline=date.atTime(LocalTime.parse(string(o,"sessionTime"))).minusMinutes(number(o,"refundBeforeMinutes"));
-            if(!TicketScheduleService.now().isBefore(deadline)) return "已超过本订单可申请退票的时间";
+            if(!TicketScheduleService.now().isBefore(deadline)) return "已超过本订单可退票的时间";
         } else if(number(o,"refundBeforeMinutes")>0) return "该门票没有可核对的演出日期，请联系客服";
         if(Boolean.TRUE.equals(o.get("simulatedPayment")) && !simulation) return "模拟退款仅能在测试环境处理";
         if(refundAmount(o)<=0) return "当前规则下无可退金额，请联系客服";
@@ -84,10 +84,56 @@ public class TicketRefundService {
     }
     public Map<String,Object> detail(String appid,long buyer,String orderId) {
         var o=own(appid,buyer,orderId,false); var result=new LinkedHashMap<String,Object>();
-        String reason=unavailable(o); result.put("canApply",reason.isEmpty()); result.put("unavailableReason",reason);
+        // Old mini-program versions also stop offering self-service applications.
+        result.put("canApply",false); result.put("unavailableReason","如需退款，请联系客服并提供订单号。");
         result.put("amount",refundAmount(o));result.put("fee",number(o,"amount")-refundAmount(o));result.put("ruleText",string(o,"refundRuleText"));
         var rows=db.list("SELECT id,channel_name,amount,fee,reason,status,review_note,simulated_payment,error_message,created_at,completed_at FROM ticket_refund WHERE tenant_id=? AND order_id=?",db.tenant(),orderId);
         result.put("refund",rows.isEmpty()?null:rows.get(0)); return result;
+    }
+    private String checkedOrderId(String orderId) {
+        require(orderId!=null && !orderId.isBlank() && orderId.trim().length()<=64,"请输入完整订单号");
+        return orderId.trim();
+    }
+    private Map<String,Object> adminOrder(String orderId,Long channelId,boolean lock) {
+        String id=checkedOrderId(orderId);
+        return channelId==null
+                ?db.one("SELECT * FROM ticket_order WHERE tenant_id=? AND id=?"+(lock?" FOR UPDATE":""),db.tenant(),id)
+                :db.one("SELECT * FROM ticket_order WHERE tenant_id=? AND channel_id=? AND id=?"+(lock?" FOR UPDATE":""),db.tenant(),channelId,id);
+    }
+    public Map<String,Object> lookup(String orderId,Long channelId) {
+        var o=adminOrder(orderId,channelId,false);
+        var channel=db.one("SELECT name,appid FROM ticket_channel WHERE tenant_id=? AND id=?",db.tenant(),number(o,"channelId"));
+        var result=new LinkedHashMap<String,Object>();
+        for(String key:List.of("id","channelId","productName","sessionLabel","quantity","unit","amount","status","performanceDate","sessionTime","pickedUp","refundStatus","refundId","refundRuleText","guestNameMasked","guestMobileMasked","guestIdMasked","simulatedPayment")) result.put(key,o.get(key));
+        result.put("channelName",string(o,"channelName").isBlank()?channel.get("name"):o.get("channelName"));
+        result.put("appid",channel.get("appid"));
+        String blocked=unavailable(o);result.put("canRefund",blocked.isEmpty());result.put("unavailableReason",blocked);
+        result.put("refundAmount",refundAmount(o));return result;
+    }
+    /** Create and approve in one locked transaction; gateway calls happen after commit. */
+    public String manual(String orderId,long channelId,long expectedAmount,String reason,long operator,String ip) {
+        require(channelId>0 && expectedAmount>0,"请重新查询并核对订单金额");
+        require(reason!=null && !reason.isBlank() && reason.trim().length()<=500,"请填写退款原因（最多500字）");
+        String id=tx.execute(t -> {
+            var o=adminOrder(orderId,channelId,true);
+            require(number(o,"amount")==expectedAmount,"订单金额已变化，请重新查询核对");
+            var existing=db.list("SELECT id,status FROM ticket_refund WHERE tenant_id=? AND order_id=?",db.tenant(),string(o,"id"));
+            if(!existing.isEmpty()) {
+                // A timeout or duplicate confirmation must never create a second refund.
+                var saved=existing.get(0);
+                require(Set.of("PROCESSING","SUCCESS","FAILED").contains(string(saved,"status")),"此订单已有退款记录，请在退款记录中处理");
+                return string(saved,"id");
+            }
+            String blocked=unavailable(o);require(blocked.isEmpty(),blocked);
+            String refundId="RF"+UUID.randomUUID().toString().replace("-","");
+            var channel=db.one("SELECT name,appid FROM ticket_channel WHERE tenant_id=? AND id=?",db.tenant(),channelId);
+            String name=string(o,"channelName").isBlank()?string(channel,"name"):string(o,"channelName");
+            db.update("INSERT INTO ticket_refund(id,tenant_id,channel_id,channel_name,appid,order_id,identity_id,amount,fee,reason,status,review_note,reviewed_by,reviewed_at,simulated_payment) VALUES(?,?,?,?,?,?,?,?,?,?,\u0027PROCESSING\u0027,?,?,CURRENT_TIMESTAMP,?)",
+                    refundId,db.tenant(),channelId,name,string(channel,"appid"),string(o,"id"),number(o,"identityId"),refundAmount(o),0,reason.trim(),"客服联系后后台发起",operator,o.get("simulatedPayment"));
+            db.update("UPDATE ticket_order SET refund_status=\u0027PROCESSING\u0027,refund_id=?,refund_amount=? WHERE tenant_id=? AND id=?",refundId,refundAmount(o),db.tenant(),string(o,"id"));
+            log(refundId,"MANUAL_REFUND",operator,reason.trim());return refundId;
+        });
+        dispatch(id,ip);return id;
     }
     public String apply(String appid,long buyer,String orderId,String reason) {
         require(reason!=null && !reason.trim().isEmpty() && reason.trim().length()<=500,"请填写退款原因（最多500字）");
@@ -108,9 +154,13 @@ public class TicketRefundService {
         db.update("INSERT INTO ticket_refund_log(tenant_id,refund_id,action,operator_id,note) VALUES(?,?,?,?,?)",db.tenant(),id,action,operator,Objects.toString(note,""));
     }
     public List<Map<String,Object>> list(Long channel,String status,int page) {
+        return list(channel,status,page,null);
+    }
+    public List<Map<String,Object>> list(Long channel,String status,int page,String orderId) {
         require(page>=1 && page<=10000,"页码不正确");var args=new ArrayList<Object>(List.of(db.tenant()));
         String sql="SELECT r.*,o.product_name,o.session_label,o.amount AS paid_amount,o.picked_up,o.guest_name_masked,o.guest_mobile_masked,o.guest_id_masked FROM ticket_refund r JOIN ticket_order o ON o.tenant_id=r.tenant_id AND o.id=r.order_id WHERE r.tenant_id=?";
         if(channel!=null){sql+=" AND r.channel_id=?";args.add(channel);}
+        if(orderId!=null && !orderId.isBlank()){sql+=" AND r.order_id=?";args.add(checkedOrderId(orderId));}
         if(status!=null && !status.isBlank()){require(Set.of("APPLIED","PROCESSING","SUCCESS","REJECTED","FAILED").contains(status),"退款状态不正确");sql+=" AND r.status=?";args.add(status);}
         sql+=" ORDER BY r.created_at DESC,r.id DESC LIMIT 20 OFFSET ?";args.add((page-1)*20);return db.list(sql,args.toArray());
     }

@@ -60,9 +60,8 @@ export const loadOrderSummary = () => request('/order/summary', { auth: true, da
 export const loadOrder = (id, sync = false) => request('/order/get', { auth: true, data: { appid: currentAppid(), id, sync } });
 export const submitOrder = id => request(`/order/pay?appid=${encodeURIComponent(currentAppid())}&id=${encodeURIComponent(id)}`, { method: 'POST', auth: true });
 export const money = fen => (Number(fen || 0) / 100).toFixed(2);
-export const refundLabels = { APPLIED: '退款待审核', PROCESSING: '退款处理中', SUCCESS: '已退款', REJECTED: '退款申请已拒绝', FAILED: '退款异常，客服处理中' };
+export const refundLabels = { APPLIED: '客服处理中', PROCESSING: '退款处理中', SUCCESS: '已退款', REJECTED: '退款未通过，请联系客服', FAILED: '退款异常，客服处理中' };
 export const loadRefund = orderId => request('/refund/get', { auth: true, data: { appid: currentAppid(), orderId } });
-export const applyRefund = (orderId, reason) => request('/refund/apply', { method: 'POST', auth: true, data: { appid: currentAppid(), orderId, reason } });
 export const statusText = order => (order.refundStatus !== 'REJECTED' && refundLabels[order.refundStatus]) || (order.status === 'REFUNDED' ? '已退款' : order.status === 'PAID' ? (order.displayState === 'COMPLETED' ? '已完成' : '已付款') : ({ WAITING: '待付款', CLOSED: '已关闭' }[order.status] || order.status));
 export const canShowPickup = order => order.status === 'PAID' && order.displayState !== 'COMPLETED' && !order.pickedUp && ['NONE','REJECTED'].includes(order.refundStatus || 'NONE');
 export const orderActionText = order => order.status === 'WAITING' ? '继续付款' : order.refundStatus && order.refundStatus !== 'NONE' ? '查看退款' : canShowPickup(order) ? '查看取票信息' : '查看详情';

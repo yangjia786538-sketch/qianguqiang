@@ -101,15 +101,15 @@ test('an expired request clears its own AppID token when the active app has chan
   uni.request = priorRequest;
 });
 
-test('refund application uses current app token and never sends a client-controlled refund amount', async () => {
-  const active = appid; storage.set(storageKey(active), 'refund-test-token'); queue = [ok('RF1')];
-  await api.applyRefund('QGQ1', '行程调整'); const req = sent.at(-1);
+test('refund progress uses current app token and does not offer customer applications', async () => {
+  const active = appid; storage.set(storageKey(active), 'refund-test-token'); queue = [ok({ canApply: false })];
+  await api.loadRefund('QGQ1'); const req = sent.at(-1);
   assert.equal(req.data.appid, active); assert.equal(req.header.Authorization, 'Bearer refund-test-token');
-  assert.deepEqual(req.data, { appid: active, orderId: 'QGQ1', reason: '行程调整' });
-  queue = [ok({ canApply: false })]; await api.loadRefund('QGQ1'); assert.equal(sent.at(-1).data.orderId, 'QGQ1');
+  assert.deepEqual(req.data, { appid: active, orderId: 'QGQ1' });
+  assert.equal(api.applyRefund, undefined);
 });
 test('refund status never shows pending review as ready for pickup', () => {
-  assert.equal(api.statusText({status:'PAID',refundStatus:'APPLIED'}),'退款待审核');
+  assert.equal(api.statusText({status:'PAID',refundStatus:'APPLIED'}),'客服处理中');
   assert.equal(api.statusText({status:'PAID',refundStatus:'PROCESSING'}),'退款处理中');
   assert.equal(api.statusText({status:'REFUNDED',refundStatus:'SUCCESS'}),'已退款');
 });

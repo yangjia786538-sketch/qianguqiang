@@ -134,7 +134,7 @@
           <text class="heading-text">购票与退票规则</text>
           <text class="block-hint notice-toggle">{{ noticeOpen?'收起':'查看详情 ›' }}</text>
         </view>
-        <text class="notice-short">{{ chosen?.product.refundPolicy?.text || product.refundPolicy?.text || '此门票不支持自助退款，请联系客服' }}</text>
+        <text class="notice-short">{{ chosen?.product.refundPolicy?.text || product.refundPolicy?.text || '退票请联系客服并提供订单号，按下单时规则处理。' }}</text>
         <text v-if="noticeOpen" class="notice-body">{{ chosen?.product.description || product.description }}</text>
       </view>
 
