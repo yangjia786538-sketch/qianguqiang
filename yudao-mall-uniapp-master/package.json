@@ -7,6 +7,7 @@
   "scripts": {
     "dev:mp-weixin": "node scripts/uni.cjs -p mp-weixin",
     "build:mp-weixin": "node scripts/uni.cjs build -p mp-weixin",
+    "build:mp-weixin:release": "node scripts/wechat-release.cjs",
     "dev:h5": "node scripts/uni.cjs",
     "build:h5": "node scripts/uni.cjs build"
   },

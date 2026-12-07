@@ -6,6 +6,7 @@ let appid = 'wx1111111111111111';
 globalThis.__qgqConfig = { ticketConfig: { apiBaseUrl: 'https://example.test/app-api/', tenantId: '1' }, currentAppid: () => appid };
 let sent = []; let queue = []; let logins = 0; let payment; let confirmSimulation = true;
 const storage = new Map();
+const storageKey = (value = appid) => `qgq_token_v2_${globalThis.__qgqConfig.ticketConfig.apiBaseUrl.replace(/\/$/, '')}_${globalThis.__qgqConfig.ticketConfig.tenantId}_${value}`;
 globalThis.uni = {
   showLoading: () => {}, hideLoading: () => {},
   getStorageSync: k => storage.get(k), setStorageSync: (k, v) => storage.set(k, v), removeStorageSync: k => storage.delete(k),
@@ -23,10 +24,10 @@ const ok = data => ({ statusCode: 200, data: { code: 0, data } });
 test('login is coalesced and tokens are namespaced per AppID', async () => {
   queue = [ok({ accessToken: 'token-A' })];
   await Promise.all([api.ensureLogin(), api.ensureLogin()]);
-  assert.equal(logins, 1); assert.equal(storage.get('qgq_token_wx1111111111111111'), 'token-A');
+  assert.equal(logins, 1); assert.equal(storage.get(storageKey('wx1111111111111111')), 'token-A');
   assert.equal(sent.at(-1).data.appid, appid); assert.equal(sent.at(-1).data.code, 'one-time-code');
   appid = 'wx2222222222222222'; queue = [ok({ accessToken: 'token-B' })]; await api.ensureLogin();
-  assert.equal(logins, 2); assert.equal(storage.get('qgq_token_wx2222222222222222'), 'token-B');
+  assert.equal(logins, 2); assert.equal(storage.get(storageKey('wx2222222222222222')), 'token-B');
 });
 test('order request uses the current app identity and preserves the idempotency key', async () => {
   queue = [ok({ id: 'QGQ1' })];
@@ -41,8 +42,8 @@ test('401 clears only the current AppID token and does not silently repeat a pur
   queue = [{ statusCode: 200, data: { code: 401, msg: 'expired' } }];
   const before = sent.length;
   await assert.rejects(api.createOrder({ requestKey: 'request_1234567890' }), /登录已过期/);
-  assert.equal(sent.length, before + 1); assert.equal(storage.get('qgq_token_wx2222222222222222'), undefined);
-  assert.equal(storage.get('qgq_token_wx1111111111111111'), 'token-A');
+  assert.equal(sent.length, before + 1); assert.equal(storage.get(storageKey('wx2222222222222222')), undefined);
+  assert.equal(storage.get(storageKey('wx1111111111111111')), 'token-A');
 });
 test('payment maps upstream packageValue and never changes local business status', async () => {
   queue = [ok({ status: 'WAITING', simulatedPayment: false }), ok({ status: 0, displayContent: JSON.stringify({ timeStamp: '123', nonceStr: 'nonce', packageValue: 'prepay_id=test', signType: 'RSA', paySign: 'signature' }) }), ok({ status: 'PAID' })];
@@ -90,18 +91,18 @@ test('an expired request clears its own AppID token when the active app has chan
   let callback;
   uni.request = options => { callback = options.success; };
   appid = 'wx3333333333333333';
-  storage.set('qgq_token_wx4444444444444444', 'token-D');
+  storage.set(storageKey('wx4444444444444444'), 'token-D');
   const result = api.loadProfile();
   appid = 'wx4444444444444444';
   callback({ statusCode: 401 });
   await assert.rejects(result, /登录已过期/);
-  assert.equal(storage.get('qgq_token_wx3333333333333333'), undefined);
-  assert.equal(storage.get('qgq_token_wx4444444444444444'), 'token-D');
+  assert.equal(storage.get(storageKey('wx3333333333333333')), undefined);
+  assert.equal(storage.get(storageKey('wx4444444444444444')), 'token-D');
   uni.request = priorRequest;
 });
 
 test('refund application uses current app token and never sends a client-controlled refund amount', async () => {
-  const active = appid; storage.set('qgq_token_' + active, 'refund-test-token'); queue = [ok('RF1')];
+  const active = appid; storage.set(storageKey(active), 'refund-test-token'); queue = [ok('RF1')];
   await api.applyRefund('QGQ1', '行程调整'); const req = sent.at(-1);
   assert.equal(req.data.appid, active); assert.equal(req.header.Authorization, 'Bearer refund-test-token');
   assert.deepEqual(req.data, { appid: active, orderId: 'QGQ1', reason: '行程调整' });
@@ -131,5 +132,29 @@ test('refund progress keeps priority and blocks the pickup credential', () => {
     const order={status:'PAID',refundStatus,displayState:'PAID'};
     assert.equal(api.canShowPickup(order),false);assert.equal(api.orderActionText(order),'查看退款');
     assert.equal(api.statusText(order),api.refundLabels[refundStatus]);
+  }
+});
+
+test('changing backend or tenant ignores previous login state and never forwards its token', async () => {
+  const config = globalThis.__qgqConfig.ticketConfig;
+  const previous = { appid, apiBaseUrl: config.apiBaseUrl, tenantId: config.tenantId };
+  try {
+    appid = 'wx6666666666666666';
+    storage.set('qgq_token_' + appid, 'legacy-token');
+    assert.equal(api.hasLogin(), false, 'legacy tokens cannot authenticate to a newly configured backend');
+    const originalKey = storageKey(); storage.set(originalKey, 'original-server-token');
+    assert.equal(api.hasLogin(), true);
+    config.apiBaseUrl = 'https://new.example.test/app-api';
+    assert.equal(api.hasLogin(), false);
+    queue = [ok({})]; await api.loadProfile();
+    assert.equal(sent.at(-1).url, 'https://new.example.test/app-api/ticket/profile');
+    assert.equal(sent.at(-1).header.Authorization, 'Bearer ');
+    queue = [ok({ accessToken: 'new-server-token', appid })]; await api.ensureLogin();
+    assert.equal(api.hasLogin(), true); assert.equal(storage.get(originalKey), 'original-server-token');
+    const newServerKey = storageKey(); config.tenantId = '2'; assert.equal(api.hasLogin(), false);
+    config.tenantId = '1'; api.logout();
+    assert.equal(storage.get(newServerKey), undefined); assert.equal(storage.get(originalKey), 'original-server-token');
+  } finally {
+    appid = previous.appid; config.apiBaseUrl = previous.apiBaseUrl; config.tenantId = previous.tenantId;
   }
 });

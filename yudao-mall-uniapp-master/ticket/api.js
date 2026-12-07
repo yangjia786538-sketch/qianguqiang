@@ -1,6 +1,6 @@
 import { ticketConfig, currentAppid } from './config';
 const loginTasks = new Map();
-const tokenKey = (appid = currentAppid()) => `qgq_token_${appid}`;
+const tokenKey = (appid = currentAppid()) => `qgq_token_v2_${ticketConfig.apiBaseUrl.replace(/\/$/, '')}_${ticketConfig.tenantId}_${appid}`;
 export function hasLogin() { try { return Boolean(uni.getStorageSync(tokenKey())); } catch { return false; } }
 export function logout() { uni.removeStorageSync(tokenKey()); }
 
@@ -29,8 +29,9 @@ export function request(path, { method = 'GET', data, auth = false } = {}) {
 }
 export async function ensureLogin() {
   const appid = currentAppid();
-  if (uni.getStorageSync(tokenKey(appid))) return;
-  if (!loginTasks.has(appid)) loginTasks.set(appid, (async () => {
+  const appTokenKey = tokenKey(appid);
+  if (uni.getStorageSync(appTokenKey)) return;
+  if (!loginTasks.has(appTokenKey)) loginTasks.set(appTokenKey, (async () => {
     // #ifndef MP-WEIXIN
     throw new Error('请在微信小程序中登录购票');
     // #endif
@@ -38,10 +39,10 @@ export async function ensureLogin() {
     const code = await new Promise((resolve, reject) => uni.login({ provider: 'weixin', success: r => resolve(r.code), fail: () => reject(new Error('微信登录失败')) }));
     const result = await request('/login', { method: 'POST', data: { appid, code } });
     if (!result.accessToken || (result.appid && result.appid !== appid)) throw new Error('登录信息无效，请重试');
-    uni.setStorageSync(tokenKey(appid), result.accessToken);
+    uni.setStorageSync(appTokenKey, result.accessToken);
     // #endif
-  })().finally(() => { loginTasks.delete(appid); }));
-  await loginTasks.get(appid);
+  })().finally(() => { loginTasks.delete(appTokenKey); }));
+  await loginTasks.get(appTokenKey);
 }
 export const loadProfile = () => request('/profile', { auth: true, data: { appid: currentAppid() } });
 export async function bindWechatPhone(code) {
