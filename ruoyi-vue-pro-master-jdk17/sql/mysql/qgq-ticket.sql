@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS ticket_product (
  scheduled BOOLEAN NOT NULL DEFAULT FALSE, area_name VARCHAR(40) NOT NULL DEFAULT '',
  unit VARCHAR(4) NOT NULL DEFAULT '张', adult_count INT NOT NULL DEFAULT 1, discount_count INT NOT NULL DEFAULT 0,
  eligibility VARCHAR(2000) NOT NULL DEFAULT '', experience VARCHAR(500) NOT NULL DEFAULT '',
+ map_url VARCHAR(500) NOT NULL DEFAULT '', seat_map_url VARCHAR(500) NOT NULL DEFAULT '',
  PRIMARY KEY(id), UNIQUE KEY uk_product_tenant(tenant_id,id),
  CONSTRAINT ck_product_price CHECK(price>0),
  CONSTRAINT ck_product_stock CHECK(stock>=0 AND held>=0 AND sold>=0 AND stock>=held+sold),
@@ -74,6 +75,7 @@ CREATE TABLE IF NOT EXISTS ticket_order (
  schedule_id BIGINT NULL, performance_date DATE NULL, session_time VARCHAR(5) NOT NULL DEFAULT '',
  unit VARCHAR(4) NOT NULL DEFAULT '张', adult_count INT NOT NULL DEFAULT 1, discount_count INT NOT NULL DEFAULT 0,
  eligibility VARCHAR(2000) NOT NULL DEFAULT '', experience VARCHAR(500) NOT NULL DEFAULT '',
+ map_url VARCHAR(500) NOT NULL DEFAULT '', seat_map_url VARCHAR(500) NOT NULL DEFAULT '',
  refund_enabled BOOLEAN NOT NULL DEFAULT FALSE, refund_before_minutes INT NOT NULL DEFAULT 0, refund_fee_bps INT NOT NULL DEFAULT 0,
  refund_rule_text VARCHAR(1000) NOT NULL DEFAULT '此订单不支持自助退款，请联系客服',
  refund_status VARCHAR(20) NOT NULL DEFAULT 'NONE', refund_id VARCHAR(40) NULL, refund_amount INT NOT NULL DEFAULT 0,
@@ -102,6 +104,7 @@ CREATE TABLE IF NOT EXISTS ticket_pickup_log (
 CREATE TABLE IF NOT EXISTS ticket_goods (
  id BIGINT NOT NULL AUTO_INCREMENT, tenant_id BIGINT NOT NULL, channel_id BIGINT NOT NULL,
  name VARCHAR(60) NOT NULL, cover_url VARCHAR(500) NOT NULL DEFAULT '', description VARCHAR(2000) NOT NULL,
+ map_url VARCHAR(500) NOT NULL DEFAULT '', seat_map_url VARCHAR(500) NOT NULL DEFAULT '',
  dimensions TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT FALSE,
  PRIMARY KEY(id), UNIQUE KEY uk_goods_tenant(tenant_id,id), KEY idx_goods_channel(tenant_id,channel_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

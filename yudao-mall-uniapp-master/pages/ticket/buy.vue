@@ -25,7 +25,6 @@
             <text class="meta-note">实名核验取票</text>
           </view>
         </view>
-        <button v-if="mapUrl" class="scenic-map-button" @tap="previewMap"><text>▧</text><text>景区图</text></button>
       </view>
 
       <view id="booking-options" class="selection-card" :class="{ 'pending-selection': product.scheduled && !selectedDate }">
@@ -76,6 +75,13 @@
         <view class="block-heading ticket-heading" :class="{ 'first-block': !product.scheduled }">
           <text class="heading-text">选择票档</text>
           <text class="block-hint">{{ product.scheduled && !selectedTime ? '请选择座位区域' : options.length+'个区域可订' }}</text>
+        </view>
+        <view v-if="mapImages.length" class="ticket-map-actions">
+          <button v-for="image in mapImages" :key="image.key" class="ticket-map-button" @tap="previewTicketMap(image.key)">
+            <TicketIcon :name="image.icon" :size="32" active />
+            <text class="map-button-label">{{ image.label }}</text>
+            <text class="map-button-arrow">›</text>
+          </button>
         </view>
         <view v-if="product.scheduled && !selectedTime" class="section-placeholder">选择日期、场次后查看区域价格</view>
         <view v-else-if="!options.length" class="section-placeholder">当前场次暂无可售区域</view>
@@ -184,18 +190,22 @@ import TicketIcon from '@/ticket/TicketIcon.vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { loadCatalog, loadCalendar, money, showError, hasLogin, ensureLogin, createOrder, payOrder } from '@/ticket/api';
 import { relatedCatalogProducts } from '@/ticket/catalog';
+import { productMapImages } from '@/ticket/product-maps';
 import { guestErrors, normalizedGuest } from '@/ticket/guest';
 import { openLogin } from '@/ticket/presentation';
 const quantity=ref(1), guest=ref({name:'',mobile:'',idCard:''}), fieldErrors=ref({}), fieldFocus=ref(''), busy=ref(false);
 const coverFailed=ref(false);
 let requestKey='',requestBody='';
-const mapUrl=ref('');
-function previewMap(){if(mapUrl.value)uni.previewImage({urls:[mapUrl.value],current:mapUrl.value,fail:()=>showError(new Error('景区图暂时无法打开，请稍后重试'))});}
 const product=ref(); const variants=ref([]); const slots=ref([]); const selectedDate=ref(''); const selectedTime=ref(''); const selectedProductId=ref(null);
 const today=ref(''); const month=ref(''); const serverTime=ref(''); const loading=ref(false); const error=ref(''); const calendarError=ref('');
 const calendarOpen=ref(false); const noticeOpen=ref(false); const simulatedPayment=ref(false); let entryId=''; let requestId=0;
 const baseName=p=>String(p.name || '').split(' · ')[0];
 const title=computed(()=>product.value ? baseName(product.value) : '');
+const mapImages=computed(()=>productMapImages(product.value));
+function previewTicketMap(key){
+ const image=mapImages.value.find(item=>item.key===key);if(!image)return;
+ uni.previewImage({urls:mapImages.value.map(item=>item.url),current:image.url,fail:()=>showError(new Error(image.label+'暂时无法打开，请稍后重试'))});
+}
 const lastMonth=computed(()=>today.value ? String(Number(today.value.slice(0,4))+1)+today.value.slice(4,7) : '');
 const usable=s=>s.available>0 && s.saleEndAt>serverTime.value && s.performanceDate>=today.value;
 const times=computed(()=>[...new Set(slots.value.filter(s=>s.performanceDate===selectedDate.value && usable(s)).map(s=>s.sessionTime))].sort());
@@ -222,7 +232,7 @@ const hasTicketTypes=computed(()=>new Set(options.value.map(o=>ticketKind(o.prod
 let incomingSlot='',incomingMonth='';
 onLoad(async ({id,scheduleId,month:requestedMonth})=>{entryId=id;incomingSlot=scheduleId||'';incomingMonth=requestedMonth||'';await load();});
 async function load(){
- try{error.value='';const c=await loadCatalog();mapUrl.value=c.channel?.mapUrl||'';const found=c.products.find(p=>String(p.id)===String(entryId));if(!found)throw Error('门票已下架，请返回重新选票');
+ try{error.value='';const c=await loadCatalog();const found=c.products.find(p=>String(p.id)===String(entryId));if(!found)throw Error('门票已下架，请返回重新选票');
  product.value=found;simulatedPayment.value=Boolean(c.simulatedPayment);today.value=c.today;month.value=/^\d{4}-\d{2}$/.test(incomingMonth)?incomingMonth:c.today.slice(0,7);
  variants.value=relatedCatalogProducts(c.products, found);
  if(found.scheduled){await refresh();if(incomingSlot){const slot=slots.value.find(s=>String(s.id)===String(incomingSlot)&&s.productId===found.id&&usable(s));if(slot){selectedDate.value=slot.performanceDate;selectedTime.value=slot.sessionTime;selectedProductId.value=found.id;}else{selectedDate.value='';selectedTime.value='';selectedProductId.value=null;showError(new Error('原场次已不可订，请重新选择'));}}}else if(options.value.length===1)selectedProductId.value=found.id;
@@ -1124,7 +1134,9 @@ function goBack(){uni.navigateBack();}
   text-align: center;
   margin-top: 24rpx;
 }
-.scenic-map-button { flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6rpx;margin:0 0 0 10rpx;padding:14rpx 10rpx;border:0;background:#f5f6f7;border-radius:14rpx;color:#667085;font-size:21rpx;line-height:1.4; }
-.scenic-map-button text:first-child { font-size:32rpx;line-height:1; }
-.scenic-map-button::after { border:0; }
+.ticket-map-actions { display:flex;gap:16rpx;margin:0 0 20rpx; }
+.ticket-map-button { display:flex;align-items:center;gap:12rpx;flex:1;min-width:0;margin:0;padding:0 22rpx;height:76rpx;border:1rpx solid #EACDCA;border-radius:14rpx;background:#FCF2F0;color:#A53D36;line-height:1.4; }
+.ticket-map-button::after { border:0; }
+.map-button-label { font-size:26rpx;font-weight:600; }
+.map-button-arrow { margin-left:auto;font-size:32rpx;line-height:1; }
 </style>

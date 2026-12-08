@@ -32,7 +32,13 @@ public class TicketGoodsService {
             @NotNull @Size(max=4) List<@Valid Dimension> dimensions,
             @NotNull @Size(max=200) List<@Valid Variant> variants,
             String startDate, String endDate, @Min(0) @Max(43200) int cutoffMinutes,
-            @NotNull Boolean applySchedule, @NotNull Boolean overwrite, @NotNull Boolean enabled) { }
+            @NotNull Boolean applySchedule, @NotNull Boolean overwrite, @NotNull Boolean enabled,
+            @Size(max=500) @Pattern(regexp=TicketRequests.IMAGE_URL) String mapUrl,
+            @Size(max=500) @Pattern(regexp=TicketRequests.IMAGE_URL) String seatMapUrl) {
+        public Save(Long id,Long channelId,String name,String coverUrl,String description,List<Dimension> dimensions,List<Variant> variants,String startDate,String endDate,int cutoffMinutes,Boolean applySchedule,Boolean overwrite,Boolean enabled) {
+            this(id,channelId,name,coverUrl,description,dimensions,variants,startDate,endDate,cutoffMinutes,applySchedule,overwrite,enabled,null,null);
+        }
+    }
 
     private String encode(Object value) {
         try { return json.writeValueAsString(value); }
@@ -43,7 +49,7 @@ public class TicketGoodsService {
         catch(Exception e) { throw new IllegalStateException("商品规格读取失败",e); }
     }
     public List<Map<String,Object>> list(long channelId) {
-        var goods=db.list("SELECT id,channel_id,name,cover_url,description,dimensions,enabled FROM ticket_goods WHERE tenant_id=? AND channel_id=? ORDER BY id DESC",db.tenant(),channelId);
+        var goods=db.list("SELECT id,channel_id,name,cover_url,description,dimensions,map_url,seat_map_url,enabled FROM ticket_goods WHERE tenant_id=? AND channel_id=? ORDER BY id DESC",db.tenant(),channelId);
         for(var g:goods) {
             g.put("dimensions",decode(string(g,"dimensions")));
             var variants=db.list("SELECT v.spec_values,p.id,p.price,p.stock,v.variant_enabled AS enabled,p.unit,p.adult_count,p.discount_count,p.eligibility FROM ticket_goods_variant v JOIN ticket_product p ON p.id=v.product_id AND p.tenant_id=v.tenant_id AND p.channel_id=v.channel_id WHERE v.tenant_id=? AND v.channel_id=? AND v.goods_id=? AND v.active=true ORDER BY v.id",db.tenant(),channelId,number(g,"id"));
@@ -54,6 +60,8 @@ public class TicketGoodsService {
     }
     @Transactional(rollbackFor=Exception.class)
     public long save(Save r) {
+        TicketCatalogService.validateMapUrl(r.mapUrl());
+        TicketCatalogService.validateMapUrl(r.seatMapUrl());
         // Serialize catalog edits within a channel, including retries of a new group.
         db.one("SELECT id FROM ticket_channel WHERE tenant_id=? AND id=? FOR UPDATE",db.tenant(),r.channelId());
         require(r.dimensions().stream().map(Dimension::name).distinct().count()==r.dimensions().size(),"规格项名称不能重复");
@@ -79,6 +87,8 @@ public class TicketGoodsService {
             id=r.id(); db.one("SELECT id FROM ticket_goods WHERE tenant_id=? AND channel_id=? AND id=? FOR UPDATE",db.tenant(),r.channelId(),id);
             db.update("UPDATE ticket_goods SET name=?,cover_url=?,description=?,dimensions=?,enabled=? WHERE tenant_id=? AND channel_id=? AND id=?",r.name(),r.coverUrl(),r.description(),encode(r.dimensions()),r.enabled(),db.tenant(),r.channelId(),id);
         }
+        if(r.mapUrl()!=null) db.update("UPDATE ticket_goods SET map_url=? WHERE tenant_id=? AND channel_id=? AND id=?",r.mapUrl(),db.tenant(),r.channelId(),id);
+        if(r.seatMapUrl()!=null) db.update("UPDATE ticket_goods SET seat_map_url=? WHERE tenant_id=? AND channel_id=? AND id=?",r.seatMapUrl(),db.tenant(),r.channelId(),id);
         var old=db.list("SELECT id,product_id,spec_values FROM ticket_goods_variant WHERE tenant_id=? AND channel_id=? AND goods_id=?",db.tenant(),r.channelId(),id);
         Set<Long> active=new HashSet<>();
         for(var v:r.variants()) {

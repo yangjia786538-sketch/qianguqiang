@@ -25,7 +25,12 @@ public final class TicketRequests {
             @Min(1) @Max(100000000) int price, @Min(0) int stock, @NotNull Boolean enabled,
             Boolean scheduled, @Size(max=40) String areaName, @Pattern(regexp="张|套") String unit,
             @Min(0) @Max(20) Integer adultCount, @Min(0) @Max(20) Integer discountCount,
-            @Size(max=2000) String eligibility, @Size(max=500) String experience) {
+            @Size(max=2000) String eligibility, @Size(max=500) String experience,
+            @Size(max=500) @Pattern(regexp=IMAGE_URL) String mapUrl,
+            @Size(max=500) @Pattern(regexp=IMAGE_URL) String seatMapUrl) {
+        public Product(Long id,Long channelId,String name,String coverUrl,String description,String sessionLabel,int price,int stock,Boolean enabled,Boolean scheduled,String areaName,String unit,Integer adultCount,Integer discountCount,String eligibility,String experience) {
+            this(id,channelId,name,coverUrl,description,sessionLabel,price,stock,enabled,scheduled,areaName,unit,adultCount,discountCount,eligibility,experience,null,null);
+        }
         public Product(Long id,Long channelId,String name,String coverUrl,String description,String sessionLabel,int price,int stock,Boolean enabled) {
             this(id,channelId,name,coverUrl,description,sessionLabel,price,stock,enabled,false,"","张",1,0,"","");
         }

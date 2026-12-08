@@ -25,6 +25,7 @@ public class TicketSchemaInitializer implements ApplicationRunner {
             try { jdbc.execute("ALTER TABLE ticket_channel ADD COLUMN map_url VARCHAR(500) NOT NULL DEFAULT ''"); }
             catch(org.springframework.dao.DataAccessException error) { if(!hasMapColumn()) throw error; }
         }
+        new TicketProductMapMigration(jdbc).upgrade();
         if(hasMarker()) return;
         try { jdbc.execute("ALTER TABLE ticket_order ADD COLUMN simulated_payment BOOLEAN NOT NULL DEFAULT FALSE"); }
         catch (org.springframework.dao.DataAccessException error) {

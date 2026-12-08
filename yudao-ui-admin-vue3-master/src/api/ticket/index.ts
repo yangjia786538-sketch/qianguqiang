@@ -20,6 +20,8 @@ export interface Goods {
   channelId: number
   name: string
   coverUrl: string
+  mapUrl?: string
+  seatMapUrl?: string
   description: string
   dimensions: GoodsDimension[]
   variants: GoodsVariant[]
@@ -55,7 +57,13 @@ export const addGoodsSession = (data: {
   date: string
   time: string
   cutoffMinutes: number
-  basic?: { name: string; coverUrl: string; description: string }
+  basic?: {
+    name: string
+    coverUrl: string
+    description: string
+    mapUrl?: string
+    seatMapUrl?: string
+  }
   prices: { templateProductId: number; price: number; stock: number }[]
 }) =>
   request.post<{ created: number }>({
@@ -65,7 +73,6 @@ export const addGoodsSession = (data: {
   })
 
 export interface Channel {
-  mapUrl?: string
   id?: number
   name: string
   appid: string
@@ -80,6 +87,8 @@ export interface Product {
   channelId: number
   name: string
   coverUrl: string
+  mapUrl?: string
+  seatMapUrl?: string
   description: string
   sessionLabel: string
   price: number

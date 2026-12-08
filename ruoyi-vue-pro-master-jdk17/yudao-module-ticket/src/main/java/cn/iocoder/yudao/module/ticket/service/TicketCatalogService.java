@@ -18,11 +18,11 @@ public class TicketCatalogService {
         long id = number(channel,"id");
         Map<String,Object> result = new LinkedHashMap<>();
         result.put("channel", Map.of("name",string(channel,"name"),"appid",appid,
-                "bannerUrl",string(channel,"bannerUrl"),"themeColor",string(channel,"themeColor"),"mapUrl",string(channel,"mapUrl")));
+                "bannerUrl",string(channel,"bannerUrl"),"themeColor",string(channel,"themeColor")));
         if(home!=null) result.put("home",home.published(channel));
         result.put("today",TicketScheduleService.now().toLocalDate().toString());
         result.put("simulatedPayment",paymentBinding.isSimulated());
-        result.put("products", db.list("SELECT p.id,p.name,p.cover_url,p.description,p.session_label,p.price,p.stock-p.held-p.sold AS available,p.scheduled,p.area_name,p.unit,p.adult_count,p.discount_count,p.eligibility,p.experience,(SELECT MIN(s.price) FROM ticket_schedule s WHERE s.tenant_id=p.tenant_id AND s.product_id=p.id AND s.channel_id=p.channel_id AND s.enabled=true AND s.sale_end_at>? AND s.stock>s.held+s.sold) AS from_price FROM ticket_product p WHERE p.tenant_id=? AND p.channel_id=? AND p.enabled=true ORDER BY p.id", java.sql.Timestamp.valueOf(TicketScheduleService.now()),db.tenant(),id));
+        result.put("products", db.list("SELECT p.id,p.name,p.cover_url,p.description,p.session_label,g.id AS goods_id,g.name AS goods_name,CASE WHEN g.id IS NULL THEN p.map_url ELSE g.map_url END AS map_url,CASE WHEN g.id IS NULL THEN p.seat_map_url ELSE g.seat_map_url END AS seat_map_url,p.price,p.stock-p.held-p.sold AS available,p.scheduled,p.area_name,p.unit,p.adult_count,p.discount_count,p.eligibility,p.experience,(SELECT MIN(s.price) FROM ticket_schedule s WHERE s.tenant_id=p.tenant_id AND s.product_id=p.id AND s.channel_id=p.channel_id AND s.enabled=true AND s.sale_end_at>? AND s.stock>s.held+s.sold) AS from_price FROM ticket_product p LEFT JOIN ticket_goods_variant v ON v.tenant_id=p.tenant_id AND v.channel_id=p.channel_id AND v.product_id=p.id AND v.active=true LEFT JOIN ticket_goods g ON g.tenant_id=v.tenant_id AND g.channel_id=v.channel_id AND g.id=v.goods_id WHERE p.tenant_id=? AND p.channel_id=? AND p.enabled=true ORDER BY p.id", java.sql.Timestamp.valueOf(TicketScheduleService.now()),db.tenant(),id));
         @SuppressWarnings("unchecked") var tickets=(List<Map<String,Object>>)result.get("products");
         for(var product:tickets) product.put("refundPolicy",TicketRefundService.policy(db,id,number(product,"id")));
         result.put("supports",db.list("SELECT id,name,kind,contact_value AS `value` FROM ticket_support WHERE tenant_id=? AND channel_id=? AND enabled=true AND kind IN ('PHONE','NATIVE') ORDER BY sort_order,id",db.tenant(),id));
@@ -50,10 +50,14 @@ public class TicketCatalogService {
         return r.id();
     }
     public List<Map<String,Object>> products(long channelId) {
-        return db.list("SELECT id,channel_id,name,cover_url,description,session_label,price,stock,held,sold,enabled,scheduled,area_name,unit,adult_count,discount_count,eligibility,experience FROM ticket_product p WHERE tenant_id=? AND channel_id=? AND NOT EXISTS (SELECT 1 FROM ticket_goods_variant v WHERE v.tenant_id=p.tenant_id AND v.product_id=p.id) ORDER BY id", db.tenant(),channelId);
+        return db.list("SELECT id,channel_id,name,cover_url,description,session_label,price,stock,held,sold,enabled,scheduled,area_name,unit,adult_count,discount_count,eligibility,experience,map_url,seat_map_url FROM ticket_product p WHERE tenant_id=? AND channel_id=? AND NOT EXISTS (SELECT 1 FROM ticket_goods_variant v WHERE v.tenant_id=p.tenant_id AND v.product_id=p.id) ORDER BY id", db.tenant(),channelId);
+    }
+    static void validateMapUrl(String value) {
+        require(value==null || (value.length()<=500 && value.matches(TicketRequests.IMAGE_URL)),"请上传图片或使用有效的 HTTPS 图片地址");
     }
     @Transactional(rollbackFor=Exception.class)
     public long saveProduct(TicketRequests.Product r) {
+        validateMapUrl(r.mapUrl()); validateMapUrl(r.seatMapUrl());
         db.one("SELECT id FROM ticket_channel WHERE tenant_id=? AND id=?",db.tenant(),r.channelId());
         int adults=r.adultCount()==null?1:r.adultCount(), discounts=r.discountCount()==null?0:r.discountCount();
         require(adults>=0 && discounts>=0 && adults+discounts>=1 && adults+discounts<=20,"每份套餐须包含1至20位游客");
@@ -76,6 +80,8 @@ public class TicketCatalogService {
                 r.name(),Objects.toString(r.coverUrl(),""),r.description(),r.sessionLabel(),r.price(),r.stock(),r.enabled(),db.tenant(),r.channelId(),id);
         }
         db.update("UPDATE ticket_product SET scheduled=?,area_name=?,unit=?,adult_count=?,discount_count=?,eligibility=?,experience=? WHERE tenant_id=? AND channel_id=? AND id=?",scheduled,Objects.toString(r.areaName(),""),unit,adults,discounts,Objects.toString(r.eligibility(),""),Objects.toString(r.experience(),""),db.tenant(),r.channelId(),id);
+        if(r.mapUrl()!=null) db.update("UPDATE ticket_product SET map_url=? WHERE tenant_id=? AND channel_id=? AND id=?",r.mapUrl(),db.tenant(),r.channelId(),id);
+        if(r.seatMapUrl()!=null) db.update("UPDATE ticket_product SET seat_map_url=? WHERE tenant_id=? AND channel_id=? AND id=?",r.seatMapUrl(),db.tenant(),r.channelId(),id);
         return id;
     }
     public List<Map<String,Object>> supports(long channelId) {

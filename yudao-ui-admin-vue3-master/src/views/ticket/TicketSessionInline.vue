@@ -193,7 +193,9 @@ async function save() {
       basic: {
         name: props.goods.name.trim(),
         coverUrl: props.goods.coverUrl,
-        description: props.goods.description.trim()
+        description: props.goods.description.trim(),
+        mapUrl: props.goods.mapUrl || '',
+        seatMapUrl: props.goods.seatMapUrl || ''
       },
       prices: rows.value.map((r) => ({
         templateProductId: r.templateProductId,

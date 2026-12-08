@@ -44,7 +44,12 @@
           <div v-if="simple" class="simple-section-title"><h3>基本信息</h3></div>
           <div class="product-form-layout">
             <div class="cover-column"
-              ><UploadImg v-model="model.coverUrl" width="100%" :height="simple ? '128px' : '310px'" optimize-image :image-max-edge="1200"
+              ><UploadImg
+                v-model="model.coverUrl"
+                width="100%"
+                :height="simple ? '128px' : '310px'"
+                optimize-image
+                :image-max-edge="1200"
                 ><template #empty><Picture /><span>上传封面</span></template
                 ><template #tip>JPG / PNG · 5MB以内</template></UploadImg
               ><el-input
@@ -102,6 +107,11 @@
               /></el-form-item>
             </el-form>
           </div>
+          <TicketMapFields
+            class="goods-map-fields"
+            v-model:map-url="model.mapUrl"
+            v-model:seat-map-url="model.seatMapUrl"
+          />
         </section>
       </template>
       <template v-if="simple || step === 1"
@@ -620,8 +630,6 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import {
   ArrowDown,
-  PriceTag,
-  Box,
   Calendar,
   InfoFilled,
   Close,
@@ -635,11 +643,16 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { UploadImg } from '@/components/UploadFile'
 import * as api from '@/api/ticket'
 import TicketSchedulePanel from './TicketSchedulePanel.vue'
+import TicketMapFields from './TicketMapFields.vue'
 import TicketSessionInline from './TicketSessionInline.vue'
 import { reconcileVariants } from './goods-specs'
 const props = defineProps<{ goods: api.Goods; initialStep: number }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
-const model = reactive<api.Goods>(JSON.parse(JSON.stringify(props.goods)))
+const model = reactive<api.Goods>({
+  mapUrl: '',
+  seatMapUrl: '',
+  ...JSON.parse(JSON.stringify(props.goods))
+})
 const step = ref(props.initialStep),
   busy = ref(false),
   error = ref(''),
@@ -1004,6 +1017,15 @@ function batch(kind: 'price' | 'stock') {
 }
 
 function validate(target: number, requireBasics = true) {
+  for (const url of [model.mapUrl, model.seatMapUrl]) {
+    if (
+      url &&
+      !/^(?:https:\/\/[^\s]+|http:\/\/(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?\/admin-api\/infra\/file\/[0-9]+\/get\/[^\s]+)$/.test(
+        url
+      )
+    )
+      return '请上传有效的景区图或座位图'
+  }
   if (requireBasics && target >= 1 && (!model.name.trim() || !model.description.trim()))
     return '请填写商品名称和购票说明'
   if (
@@ -1184,6 +1206,10 @@ function openCalendar(row: Row) {
 defineExpose({ close })
 </script>
 <style scoped lang="scss">
+.goods-map-fields {
+  margin-top: 16px;
+  max-width: 620px;
+}
 .goods-editor {
   --el-color-primary: #17805c;
   --el-color-primary-light-9: #f3fcf9;

@@ -511,19 +511,6 @@
             }}</div
           ></el-form-item
         >
-        <el-form-item label="景区导览图"
-          ><UploadImg
-            v-model="form.mapUrl"
-            width="220px"
-            height="140px"
-            optimize-image
-            :image-max-edge="2560"
-            ><template #tip
-              >上传清晰的景区导览图，支持 JPG、PNG，5MB
-              以内。清空后小程序隐藏“景区图”入口。</template
-            ></UploadImg
-          ></el-form-item
-        >
         <p class="field-help">首页图片、文字和动效请进入该小程序的“首页设置”，保存草稿后发布。</p>
         <p class="field-help">微信登录和收款在接入设置中管理。</p>
       </template>
@@ -570,6 +557,11 @@
             class="image-url"
             placeholder="或粘贴已有的 HTTPS 图片链接"
         /></el-form-item>
+        <TicketMapFields
+          class="legacy-map-fields"
+          v-model:map-url="form.mapUrl"
+          v-model:seat-map-url="form.seatMapUrl"
+        />
         <el-form-item label="购票说明" prop="description" :rules="required"
           ><el-input
             v-model="form.description"
@@ -764,6 +756,7 @@
 <script setup lang="ts">
 import TicketUserPanel from './TicketUserPanel.vue'
 import TicketOrderReport from './TicketOrderReport.vue'
+import TicketMapFields from './TicketMapFields.vue'
 import TicketOrderDialog from './TicketOrderDialog.vue'
 import { canStartRefund, orderStatus, performanceText } from './order-display'
 import TicketVisitorInfo from './TicketVisitorInfo.vue'
@@ -1167,7 +1160,6 @@ function editChannel(row?: api.Channel) {
           name: '',
           appid: '',
           bannerUrl: '',
-          mapUrl: '',
           themeColor: '#59cea3',
           enabled: false
         }
@@ -1245,7 +1237,6 @@ async function save() {
         name: form.name.trim(),
         appid: form.appid,
         bannerUrl: form.bannerUrl,
-        mapUrl: form.mapUrl || '',
         themeColor: form.themeColor,
         enabled: form.enabled
       } as api.Channel)

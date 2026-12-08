@@ -4,7 +4,7 @@ export function catalogGroupKey(product) {
   if (product.goodsId != null) return `goods:${product.channelId || ''}:${product.goodsId}`;
   const suffix = product.sessionLabel ? ` · ${product.sessionLabel}` : '';
   if (!product.scheduled || !suffix || !product.name.endsWith(suffix)) return `product:${product.id}`;
-  return JSON.stringify(['legacy-goods', product.channelId || '', product.name.slice(0, -suffix.length), product.coverUrl || '', product.description || '']);
+  return JSON.stringify(['legacy-goods', product.channelId || '', product.name.slice(0, -suffix.length), product.coverUrl || '', product.description || '', product.mapUrl || '', product.seatMapUrl || '']);
 }
 export function relatedCatalogProducts(products, product) {
   const key = catalogGroupKey(product);
