@@ -195,7 +195,8 @@ async function save() {
         coverUrl: props.goods.coverUrl,
         description: props.goods.description.trim(),
         mapUrl: props.goods.mapUrl || '',
-        seatMapUrl: props.goods.seatMapUrl || ''
+        seatMapUrl: props.goods.seatMapUrl || '',
+        salesText: props.goods.salesText?.trim() || ''
       },
       prices: rows.value.map((r) => ({
         templateProductId: r.templateProductId,

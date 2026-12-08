@@ -22,6 +22,7 @@ export interface Goods {
   coverUrl: string
   mapUrl?: string
   seatMapUrl?: string
+  salesText?: string
   description: string
   dimensions: GoodsDimension[]
   variants: GoodsVariant[]
@@ -63,6 +64,7 @@ export const addGoodsSession = (data: {
     description: string
     mapUrl?: string
     seatMapUrl?: string
+    salesText?: string
   }
   prices: { templateProductId: number; price: number; stock: number }[]
 }) =>

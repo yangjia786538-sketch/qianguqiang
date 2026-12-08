@@ -34,10 +34,21 @@ public class TicketGoodsService {
             String startDate, String endDate, @Min(0) @Max(43200) int cutoffMinutes,
             @NotNull Boolean applySchedule, @NotNull Boolean overwrite, @NotNull Boolean enabled,
             @Size(max=500) @Pattern(regexp=TicketRequests.IMAGE_URL) String mapUrl,
-            @Size(max=500) @Pattern(regexp=TicketRequests.IMAGE_URL) String seatMapUrl) {
+            @Size(max=500) @Pattern(regexp=TicketRequests.IMAGE_URL) String seatMapUrl,
+            @Size(max=12) String salesText) {
         public Save(Long id,Long channelId,String name,String coverUrl,String description,List<Dimension> dimensions,List<Variant> variants,String startDate,String endDate,int cutoffMinutes,Boolean applySchedule,Boolean overwrite,Boolean enabled) {
-            this(id,channelId,name,coverUrl,description,dimensions,variants,startDate,endDate,cutoffMinutes,applySchedule,overwrite,enabled,null,null);
+            this(id,channelId,name,coverUrl,description,dimensions,variants,startDate,endDate,cutoffMinutes,applySchedule,overwrite,enabled,null,null,null);
         }
+        public Save(Long id,Long channelId,String name,String coverUrl,String description,List<Dimension> dimensions,List<Variant> variants,String startDate,String endDate,int cutoffMinutes,Boolean applySchedule,Boolean overwrite,Boolean enabled,String mapUrl,String seatMapUrl) {
+            this(id,channelId,name,coverUrl,description,dimensions,variants,startDate,endDate,cutoffMinutes,applySchedule,overwrite,enabled,mapUrl,seatMapUrl,null);
+        }
+    }
+
+    static String normalizeSalesText(String value) {
+        if(value==null) return null;
+        String text=value.trim();
+        require(text.length()<=12 && (text.isEmpty() || text.matches("[0-9]{1,9}(?:\\.[0-9]{1,2})?万?\\+?")),"已售展示请填写数字，例如300+或1万+");
+        return text;
     }
 
     private String encode(Object value) {
@@ -49,7 +60,7 @@ public class TicketGoodsService {
         catch(Exception e) { throw new IllegalStateException("商品规格读取失败",e); }
     }
     public List<Map<String,Object>> list(long channelId) {
-        var goods=db.list("SELECT id,channel_id,name,cover_url,description,dimensions,map_url,seat_map_url,enabled FROM ticket_goods WHERE tenant_id=? AND channel_id=? ORDER BY id DESC",db.tenant(),channelId);
+        var goods=db.list("SELECT id,channel_id,name,cover_url,description,dimensions,map_url,seat_map_url,sales_text,enabled FROM ticket_goods WHERE tenant_id=? AND channel_id=? ORDER BY id DESC",db.tenant(),channelId);
         for(var g:goods) {
             g.put("dimensions",decode(string(g,"dimensions")));
             var variants=db.list("SELECT v.spec_values,p.id,p.price,p.stock,v.variant_enabled AS enabled,p.unit,p.adult_count,p.discount_count,p.eligibility FROM ticket_goods_variant v JOIN ticket_product p ON p.id=v.product_id AND p.tenant_id=v.tenant_id AND p.channel_id=v.channel_id WHERE v.tenant_id=? AND v.channel_id=? AND v.goods_id=? AND v.active=true ORDER BY v.id",db.tenant(),channelId,number(g,"id"));
@@ -60,6 +71,7 @@ public class TicketGoodsService {
     }
     @Transactional(rollbackFor=Exception.class)
     public long save(Save r) {
+        String salesText=normalizeSalesText(r.salesText());
         TicketCatalogService.validateMapUrl(r.mapUrl());
         TicketCatalogService.validateMapUrl(r.seatMapUrl());
         // Serialize catalog edits within a channel, including retries of a new group.
@@ -89,6 +101,7 @@ public class TicketGoodsService {
         }
         if(r.mapUrl()!=null) db.update("UPDATE ticket_goods SET map_url=? WHERE tenant_id=? AND channel_id=? AND id=?",r.mapUrl(),db.tenant(),r.channelId(),id);
         if(r.seatMapUrl()!=null) db.update("UPDATE ticket_goods SET seat_map_url=? WHERE tenant_id=? AND channel_id=? AND id=?",r.seatMapUrl(),db.tenant(),r.channelId(),id);
+        if(salesText!=null) db.update("UPDATE ticket_goods SET sales_text=? WHERE tenant_id=? AND channel_id=? AND id=?",salesText,db.tenant(),r.channelId(),id);
         var old=db.list("SELECT id,product_id,spec_values FROM ticket_goods_variant WHERE tenant_id=? AND channel_id=? AND goods_id=?",db.tenant(),r.channelId(),id);
         Set<Long> active=new HashSet<>();
         for(var v:r.variants()) {

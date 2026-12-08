@@ -171,4 +171,58 @@ class TicketGoodsServiceTest {
         long id=save(r);assertTrue(id>0);assertEquals(0,count("ticket_product"));assertEquals(1,service.list(1).size());
     }
 
+    TicketGoodsService.Save withSales(TicketGoodsService.Save r,String text) {
+        return new TicketGoodsService.Save(r.id(),r.channelId(),r.name(),r.coverUrl(),r.description(),r.dimensions(),r.variants(),r.startDate(),r.endDate(),r.cutoffMinutes(),r.applySchedule(),r.overwrite(),r.enabled(),r.mapUrl(),r.seatMapUrl(),text);
+    }
+    @Test void salesDisplayIsSavedOncePerGoodsAndScopedToItsMiniProgram(){
+        long id=save(withSales(req(null,List.of(variant("13:00",18000,10,true),variant("15:00",20000,20,true)),true,false,true)," 300+ "));
+        assertEquals("300+",service.list(1).get(0).get("salesText"));
+        @SuppressWarnings("unchecked") var products=(List<Map<String,Object>>)catalog.catalog("wx1111111111111111").get("products");
+        assertEquals(2,products.size());
+        assertTrue(products.stream().allMatch(p->"300+".equals(p.get("salesText"))));
+        assertTrue(products.stream().allMatch(p->number(p,"goodsId")==id));
+        assertEquals(0,number(db.one("SELECT SUM(sold) AS total FROM ticket_schedule"),"total"));
+        assertTrue(service.list(2).isEmpty());
+        assertTrue(((List<?>)catalog.catalog("wx2222222222222222").get("products")).isEmpty());
+    }
+    @Test void missingSalesFieldPreservesExistingDisplayAndExplicitBlankHidesIt(){
+        long id=save(withSales(req(null,List.of(variant("13:00",18000,10,true)),true,false,true),"1.2万+"));
+        save(req(id,List.of(variant("13:00",18000,10,true)),false,false,true));
+        assertEquals("1.2万+",service.list(1).get(0).get("salesText"));
+        save(withSales(req(id,List.of(variant("13:00",18000,10,true)),false,false,true),"  "));
+        assertEquals("",service.list(1).get(0).get("salesText"));
+        @SuppressWarnings("unchecked") var products=(List<Map<String,Object>>)catalog.catalog("wx1111111111111111").get("products");
+        assertEquals("",products.get(0).get("salesText"));
+    }
+    @Test void invalidSalesDisplayIsRejectedWithoutChangingGoodsOrInventory(){
+        long id=save(withSales(req(null,List.of(variant("13:00",18000,10,true)),true,false,true),"300+"));
+        for(String invalid:List.of("-1","已售300","<b>30</b>","9".repeat(13))) {
+            assertThrows(RuntimeException.class,()->save(withSales(req(id,List.of(variant("13:00",99000,99,true)),true,true,true),invalid)));
+        }
+        assertEquals("300+",service.list(1).get(0).get("salesText"));
+        assertEquals(18000,number(db.one("SELECT price FROM ticket_schedule"),"price"));
+        assertEquals(10,number(db.one("SELECT stock FROM ticket_schedule"),"stock"));
+    }
+    @Test void existingGoodsUpgradeStartsHiddenAndDoesNotResetSavedDisplayOnRestart(){
+        long id=save(req(null,List.of(variant("13:00",18000,10,true)),false,false,false));
+        db.update("ALTER TABLE ticket_goods DROP COLUMN sales_text");
+        var jdbc=(JdbcTemplate)ReflectionTestUtils.getField(db,"jdbc");
+        var initializer=new TicketSchemaInitializer(jdbc);
+        initializer.upgradeGoodsSalesText();
+        assertEquals("",service.list(1).get(0).get("salesText"));
+        db.update("UPDATE ticket_goods SET sales_text='300+' WHERE id=?",id);
+        initializer.upgradeGoodsSalesText();
+        assertEquals("300+",service.list(1).get(0).get("salesText"));
+        assertEquals(1,count("ticket_goods"));
+    }
+    @Test void addingSessionAlsoSavesSalesDisplayAndOldClientsKeepIt(){
+        long id=save(withSales(req(null,List.of(variant("13:00",18000,10,true)),true,false,true),"300+"));
+        var r=extra(id,"19:30",19500,7);
+        tx.execute(t->sessions().add(new TicketSessionService.Add(r.channelId(),r.goodsId(),r.date(),r.time(),r.cutoffMinutes(),r.prices(),new TicketSessionService.Basic("千古情","","购票说明",null,null,"1万+"))));
+        assertEquals("1万+",service.list(1).get(0).get("salesText"));
+        var second=extra(id,"20:30",19500,7);
+        tx.execute(t->sessions().add(new TicketSessionService.Add(second.channelId(),second.goodsId(),second.date(),second.time(),second.cutoffMinutes(),second.prices(),new TicketSessionService.Basic("千古情","","购票说明"))));
+        assertEquals("1万+",service.list(1).get(0).get("salesText"));
+    }
+
 }

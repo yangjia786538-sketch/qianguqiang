@@ -26,8 +26,10 @@ public class TicketSessionService {
                         @NotNull @Size(max=500) @Pattern(regexp=TicketRequests.IMAGE_URL) String coverUrl,
                         @NotBlank @Size(max=2000) String description,
                         @Size(max=500) @Pattern(regexp=TicketRequests.IMAGE_URL) String mapUrl,
-                        @Size(max=500) @Pattern(regexp=TicketRequests.IMAGE_URL) String seatMapUrl) {
-        public Basic(String name,String coverUrl,String description) { this(name,coverUrl,description,null,null); }
+                        @Size(max=500) @Pattern(regexp=TicketRequests.IMAGE_URL) String seatMapUrl,
+                        @Size(max=12) String salesText) {
+        public Basic(String name,String coverUrl,String description) { this(name,coverUrl,description,null,null,null); }
+        public Basic(String name,String coverUrl,String description,String mapUrl,String seatMapUrl) { this(name,coverUrl,description,mapUrl,seatMapUrl,null); }
     }
     public record Add(@Positive long channelId, @Positive long goodsId, @NotBlank String date,
                       @Pattern(regexp="([01][0-9]|2[0-3]):[0-5][0-9]") @NotNull String time,
@@ -99,6 +101,7 @@ public class TicketSessionService {
         require(templates.stream().allMatch(t->requested.containsKey(number(t,"id"))),"票档不属于当前商品，请刷新后重试");
         if(r.basic()!=null) {
             var b=r.basic();
+            String salesText=TicketGoodsService.normalizeSalesText(b.salesText());
             TicketCatalogService.validateMapUrl(b.mapUrl()); TicketCatalogService.validateMapUrl(b.seatMapUrl());
             require(b.name()!=null && !b.name().isBlank() && b.name().trim().length()<=60 && b.description()!=null && !b.description().isBlank() && b.description().length()<=2000 && b.coverUrl()!=null && b.coverUrl().length()<=500 && b.coverUrl().matches(TicketRequests.IMAGE_URL),"请填写有效的门票名称、封面和购票说明");
             var variants=db.list("SELECT product_id,spec_values FROM ticket_goods_variant WHERE tenant_id=? AND channel_id=? AND goods_id=? AND active=true",db.tenant(),r.channelId(),r.goodsId());
@@ -107,6 +110,7 @@ public class TicketSessionService {
             for(var v:variants) db.update("UPDATE ticket_product SET name=?,cover_url=?,description=? WHERE tenant_id=? AND channel_id=? AND id=?",b.name().trim()+" · "+String.join(" / ",values(v)),b.coverUrl(),b.description().trim(),db.tenant(),r.channelId(),number(v,"productId"));
             if(b.mapUrl()!=null) db.update("UPDATE ticket_goods SET map_url=? WHERE tenant_id=? AND channel_id=? AND id=?",b.mapUrl(),db.tenant(),r.channelId(),r.goodsId());
             if(b.seatMapUrl()!=null) db.update("UPDATE ticket_goods SET seat_map_url=? WHERE tenant_id=? AND channel_id=? AND id=?",b.seatMapUrl(),db.tenant(),r.channelId(),r.goodsId());
+            if(salesText!=null) db.update("UPDATE ticket_goods SET sales_text=? WHERE tenant_id=? AND channel_id=? AND id=?",salesText,db.tenant(),r.channelId(),r.goodsId());
             g.put("name",b.name().trim()); g.put("coverUrl",b.coverUrl()); g.put("description",b.description().trim());
         }
         var times=new ArrayList<>(dims.get(ti).values()); if(!times.contains(r.time())) times.add(r.time());

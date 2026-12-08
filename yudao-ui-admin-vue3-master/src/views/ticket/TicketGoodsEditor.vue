@@ -96,6 +96,11 @@
                   }}<span v-if="rows.length" class="summary-note">实际余票见价格日历</span></div
                 ></el-form-item
               >
+              <el-form-item label="已售展示">
+                <el-input v-model="model.salesText" maxlength="12" clearable placeholder="300+ 或 1万+，留空不显示">
+                  <template #prepend>已售</template>
+                </el-input>
+              </el-form-item>
               <el-form-item label="购票说明" required
                 ><el-input
                   v-model="model.description"
@@ -485,7 +490,7 @@
                 ><Picture /></div
               ><div
                 ><h3>{{ model.name }}</h3
-                ><strong>¥{{ priceRange }}<small>起</small></strong></div
+                ><strong>¥{{ priceRange }}<small>起</small></strong><span v-if="model.salesText?.trim()" class="preview-sales">已售 {{ model.salesText.trim() }}</span></div
               ></div
             ><div class="preview-date"
               ><label>选择日期</label
@@ -651,7 +656,8 @@ const emit = defineEmits<{ close: []; saved: [] }>()
 const model = reactive<api.Goods>({
   mapUrl: '',
   seatMapUrl: '',
-  ...JSON.parse(JSON.stringify(props.goods))
+  ...JSON.parse(JSON.stringify(props.goods)),
+  salesText: props.goods.salesText || ''
 })
 const step = ref(props.initialStep),
   busy = ref(false),
@@ -1017,6 +1023,9 @@ function batch(kind: 'price' | 'stock') {
 }
 
 function validate(target: number, requireBasics = true) {
+  const salesText = model.salesText?.trim() || ''
+  if (salesText.length > 12 || (salesText && !/^[0-9]{1,9}(?:\.[0-9]{1,2})?万?\+?$/.test(salesText)))
+    return '已售展示请填写数字，例如300+或1万+'
   for (const url of [model.mapUrl, model.seatMapUrl]) {
     if (
       url &&
@@ -1172,6 +1181,7 @@ async function save(enabled: boolean) {
     await api.saveGoods({
       ...model,
       name: model.name.trim(),
+      salesText: model.salesText?.trim() || '',
       variants: rows.value.map(({ key, yuan, ...v }) => ({ ...v, price: Math.round(yuan * 100) })),
       startDate: dateRange.value?.[0] || '',
       endDate: dateRange.value?.[1] || '',
@@ -1206,6 +1216,12 @@ function openCalendar(row: Row) {
 defineExpose({ close })
 </script>
 <style scoped lang="scss">
+.preview-sales {
+  margin-left: 12px;
+  font-size: 12px;
+  color: #86909c;
+}
+
 .goods-map-fields {
   margin-top: 16px;
   max-width: 620px;

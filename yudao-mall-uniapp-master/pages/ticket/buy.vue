@@ -12,22 +12,67 @@
       <text class="empty-text">正在加载门票…</text>
     </view>
     <template v-else>
+      <!-- Two-step flow header -->
+      <view class="step-bar">
+        <view class="step-item active">
+          <text class="step-dot">1</text>
+          <text class="step-label">选择票档</text>
+        </view>
+        <view class="step-line" />
+        <view class="step-item">
+          <text class="step-dot muted">2</text>
+          <text class="step-label muted">填取票人并付款</text>
+        </view>
+      </view>
+
+      <!-- 1. Product Header Card -->
       <view class="product-card">
-        <image class="product-image" :src="coverFailed || !product.coverUrl ? '/static/ticket/art/changan-hero-v1.jpg' : product.coverUrl" mode="aspectFill" @error="coverFailed=true" />
+        <image
+          class="product-image"
+          :src="coverFailed || !product.coverUrl ? '/static/ticket/art/changan-hero-v1.jpg' : product.coverUrl"
+          mode="aspectFill"
+          @error="coverFailed = true"
+        />
         <view class="product-info">
-          <text class="product-title">{{ title }}</text>
-          <text class="product-subtitle">{{ product.experience || '演出门票 · 现场领取纸质票' }}</text>
-          <view class="product-meta">
+          <view class="product-title-row">
+            <text class="product-title">{{ title }}</text>
+            <text class="official-badge">官方直售</text>
+          </view>
+          <text class="product-subtitle">{{ product.experience || '大型演出门票 · 现场领取纸质票' }}</text>
+          <view v-if="mapImages.length" class="map-chip-row">
+            <button v-for="image in mapImages" :key="image.key" class="map-chip" hover-class="map-chip-pressed" @tap="previewTicketMap(image.key)">
+              <TicketIcon :name="image.icon" :size="28" light />
+              <text class="map-chip-text">{{ image.label }}</text>
+            </button>
+          </view>
+          <view v-else class="product-meta">
             <view class="meta-pill">
               <view class="meta-dot" />
               <text>{{ product.scheduled ? '可选日期场次' : '指定场次' }}</text>
             </view>
-            <text class="meta-note">实名核验取票</text>
+            <text class="meta-note">一证可购多张</text>
           </view>
         </view>
       </view>
 
-      <view id="booking-options" class="selection-card" :class="{ 'pending-selection': product.scheduled && !selectedDate }">
+      <!-- 2. Compact entry to the full purchase notice -->
+      <button class="notice-banner" hover-class="notice-banner-pressed" @tap="noticeSheetOpen = true">
+        <view class="notice-banner-head">
+          <view class="notice-banner-title-wrap">
+            <view class="notice-icon-badge">
+              <text class="notice-icon-mark">i</text>
+            </view>
+            <text class="notice-banner-title">购票须知 · 下单前必看</text>
+          </view>
+          <view class="notice-banner-more">
+            <text class="notice-more-text">完整须知</text>
+            <text class="notice-more-arrow">›</text>
+          </view>
+        </view>
+      </button>
+
+      <!-- 3. Unified Selection Card -->
+      <view id="booking-options" class="selection-card">
         <template v-if="product.scheduled">
           <view class="block-heading">
             <text class="heading-text">选择日期</text>
@@ -37,16 +82,23 @@
             <view class="date-strip-wrap">
               <scroll-view class="date-strip" scroll-x>
                 <view class="date-strip-inner">
-                  <button v-for="cell in quickDates" :key="cell.date" class="date-option" :class="{active:selectedDate===cell.date}" :disabled="!cell.available || loading || busy" @tap="chooseDate(cell)">
+                  <button
+                    v-for="cell in quickDates"
+                    :key="cell.date"
+                    class="date-option"
+                    :class="{ active: selectedDate === cell.date }"
+                    :disabled="!cell.available || loading"
+                    @tap="chooseDate(cell)"
+                  >
                     <text class="date-week">{{ weekday(cell.date) }}</text>
                     <text class="date-number">{{ cell.date.slice(5) }}</text>
-                    <text class="date-price">{{ cell.available ? '¥'+money(cell.price)+'起' : '未开售' }}</text>
+                    <text class="date-price">{{ cell.available ? '¥' + displayPrice(cell.price) + '起' : '未开售' }}</text>
                   </button>
                 </view>
               </scroll-view>
               <view class="date-fade" />
             </view>
-            <button class="calendar-entry" @tap="calendarOpen=true">
+            <button class="calendar-entry" @tap="calendarOpen = true">
               <text class="calendar-entry-label">更多</text>
               <text class="calendar-entry-label">日期</text>
               <text class="calendar-entry-arrow">›</text>
@@ -60,237 +112,517 @@
 
           <view class="block-heading session-heading">
             <text class="heading-text">选择场次</text>
-            <text class="block-hint">演出开始时间</text>
+            <text class="block-hint">演出开场时间</text>
           </view>
           <view v-if="!selectedDate" class="section-placeholder">请先选择出行日期</view>
           <view v-else-if="!times.length" class="section-placeholder">该日期暂无可售场次，请更换日期</view>
           <view v-else class="session-list" :class="{ 'two-sessions': times.length <= 2 }">
-            <button v-for="time in times" :key="time" class="session-option" :class="{active:selectedTime===time}" @tap="chooseTime(time)">
+            <button
+              v-for="time in times"
+              :key="time"
+              class="session-option"
+              :class="{ active: selectedTime === time }"
+              @tap="chooseTime(time)"
+            >
               <text class="session-time">{{ time }}</text>
               <text class="session-unit">场</text>
             </button>
           </view>
         </template>
 
+        <!-- Ticket Tier Section with Seat Filter + Structured Full-Width Cards -->
         <view class="block-heading ticket-heading" :class="{ 'first-block': !product.scheduled }">
           <text class="heading-text">选择票档</text>
-          <text class="block-hint">{{ product.scheduled && !selectedTime ? '请选择座位区域' : options.length+'个区域可订' }}</text>
-        </view>
-        <view v-if="mapImages.length" class="ticket-map-actions">
-          <button v-for="image in mapImages" :key="image.key" class="ticket-map-button" @tap="previewTicketMap(image.key)">
-            <TicketIcon :name="image.icon" :size="32" active />
-            <text class="map-button-label">{{ image.label }}</text>
-            <text class="map-button-arrow">›</text>
-          </button>
-        </view>
-        <view v-if="product.scheduled && !selectedTime" class="section-placeholder">选择日期、场次后查看区域价格</view>
-        <view v-else-if="!options.length" class="section-placeholder">当前场次暂无可售区域</view>
-        <view v-else class="ticket-grid" :class="{ 'single-tier': options.length === 1 }">
-          <button v-for="option in options" :key="option.product.id" class="ticket-option" :class="{active:selectedProductId===option.product.id}" @tap="selectVariant(option.product.id)">
-            <view class="tier-top">
-              <text class="ticket-name">{{ ticketName(option.product) }}</text>
-              <text v-if="selectedProductId===option.product.id" class="tier-check">✓</text>
-              <text v-else-if="option.available <= 5" class="ticket-stock">仅剩{{ option.available }}{{ option.product.unit || '张' }}</text>
+          <view v-if="seatGroups.length > 1 && (!product.scheduled || selectedTime)" class="seat-filter">
+            <view
+              v-for="tab in seatFilterTabs"
+              :key="tab"
+              class="seat-filter-tab"
+              :class="{ active: seatFilter === tab }"
+              @tap="seatFilter = tab"
+            >
+              <text>{{ tab }}</text>
             </view>
-            <text v-if="hasTicketTypes" class="ticket-kind">{{ ticketKind(option.product) }}</text>
-            <view class="tier-bottom">
-              <text class="ticket-price"><text class="price-symbol">¥</text><text class="price-val">{{ money(option.price) }}</text></text>
+          </view>
+          <text v-else class="block-hint">{{ product.scheduled && !selectedTime ? '请选择座位区域' : options.length + '个区域可订' }}</text>
+        </view>
+
+        <view v-if="product.scheduled && !selectedTime" class="section-placeholder">选择日期、场次后查看区域价格</view>
+        <view v-else-if="!visibleOptions.length" class="section-placeholder">当前场次暂无可售区域</view>
+        <view v-else class="ticket-list">
+          <button
+            v-for="item in visibleOptions"
+            :key="item.option.product.id"
+            class="ticket-row-card"
+            :class="{ active: selectedProductId === item.option.product.id }"
+            @tap="selectVariant(item.option.product.id)"
+          >
+            <view class="ticket-row-left">
+              <view class="ticket-title-line">
+                <text v-if="item.meta.seat" class="seat-badge" :class="item.meta.isGold ? 'gold' : 'vip'">{{ item.meta.seat }}</text>
+                <text class="ticket-name">{{ item.meta.title }}</text>
+                <text v-if="item.option.available <= 5" class="ticket-stock">仅剩{{ item.option.available }}{{ item.option.product.unit || '张' }}</text>
+              </view>
+              <text v-if="item.subtitle" class="ticket-sub">{{ item.subtitle }}</text>
+            </view>
+            <view class="ticket-row-right">
+              <view class="price-col">
+                <view class="ticket-price">
+                  <text class="price-symbol">¥</text>
+                  <text class="price-val">{{ displayPrice(item.option.price) }}</text>
+                </view>
+                <text class="price-unit">/{{ item.option.product.unit || '张' }}</text>
+              </view>
+              <view class="radio-circle" :class="{ checked: selectedProductId === item.option.product.id }">
+                <text v-if="selectedProductId === item.option.product.id" class="radio-check">✓</text>
+              </view>
             </view>
           </button>
         </view>
 
+        <!-- Quantity Stepper -->
         <view class="quantity-divider">
           <view class="quantity-info">
             <text class="compact-title">购买数量</text>
-            <text class="quantity-caption">{{ chosen ? '最多可购 '+maxQuantity+' '+(chosen.product.unit||'张') : '请先选择门票区域' }}</text>
+            <text class="quantity-caption">{{ chosen ? '最多可购 ' + maxQuantity + ' ' + (chosen.product.unit || '张') : '请先选择门票区域' }}</text>
           </view>
           <view class="quantity-control">
-            <button class="qty-btn" :disabled="busy||!chosen||quantity<=1" @tap="changeQuantity(-1)">−</button>
+            <button class="qty-btn" :disabled="!chosen || quantity <= 1" @tap="changeQuantity(-1)">−</button>
             <text class="qty-value">{{ quantity }}</text>
-            <button class="qty-btn" :disabled="busy||!chosen||quantity>=maxQuantity" @tap="changeQuantity(1)">＋</button>
+            <button class="qty-btn" :disabled="!chosen || quantity >= maxQuantity" @tap="changeQuantity(1)">＋</button>
           </view>
         </view>
       </view>
 
-      <view id="visitor-info" class="guest-card visitor-card">
-        <view class="guest-heading">
-          <text class="compact-title">取票人信息</text>
-          <text class="guest-heading-hint">每单填写一位取票人</text>
-        </view>
-        <view class="guest-field" :class="{'field-invalid':fieldErrors.name}">
-          <text class="guest-label">姓名</text>
-          <input v-model="guest.name" placeholder="请输入真实姓名" placeholder-class="input-placeholder" maxlength="50" :disabled="busy" :focus="fieldFocus==='name'" @input="editGuest" @blur="blurGuest('name')" />
-        </view>
-        <text v-if="fieldErrors.name" class="field-error">{{ fieldErrors.name }}</text>
-        <view class="guest-field" :class="{'field-invalid':fieldErrors.mobile}">
-          <text class="guest-label">手机号</text>
-          <input v-model="guest.mobile" type="number" placeholder="用于联系与现场取票" placeholder-class="input-placeholder" maxlength="11" :disabled="busy" :focus="fieldFocus==='mobile'" @input="editGuest" @blur="blurGuest('mobile')" />
-        </view>
-        <text v-if="fieldErrors.mobile" class="field-error">{{ fieldErrors.mobile }}</text>
-        <view class="guest-field last-field" :class="{'field-invalid':fieldErrors.idCard}">
-          <text class="guest-label">身份证号</text>
-          <input v-model="guest.idCard" type="idcard" placeholder="18位身份证号，末位支持X" placeholder-class="input-placeholder" maxlength="18" :disabled="busy" :focus="fieldFocus==='idCard'" @input="editGuest" @blur="blurGuest('idCard')" />
-        </view>
-        <text v-if="fieldErrors.idCard" class="field-error">{{ fieldErrors.idCard }}</text>
-        <text class="guest-note">用于本单实名信息登记、联系与现场取票核验，不默认保存为常用游客。</text>
-      </view>
-
-      <view class="notice-card compact-notice">
-        <view class="block-heading notice-head" @tap="noticeOpen=!noticeOpen">
-          <text class="heading-text">购票须知</text>
-          <text class="block-hint notice-toggle">{{ noticeOpen?'收起':'查看详情 ›' }}</text>
-        </view>
-        <text class="notice-short">{{ chosen?.product.refundPolicy?.text || product.refundPolicy?.text || '退票请联系客服并提供订单号，客服核实后办理。' }}</text>
-        <text v-if="noticeOpen" class="notice-body">{{ chosen?.product.description || product.description }}</text>
-      </view>
-
-      <view class="booking-bar unified-checkout">
+      <!-- Sticky Bottom Bar -->
+      <view class="booking-bar">
         <view v-if="chosen" class="checkout-summary-bar">
-          <text class="checkout-summary">已选：{{ [selectedDate, selectedTime, ticketName(chosen.product), quantity + (chosen.product.unit || '张')].filter(Boolean).join(' · ') }}</text>
+          <text class="checkout-summary">已选：{{ chosenSummary }}</text>
         </view>
         <view class="checkout-row">
           <view class="checkout-total">
-            <text class="total-caption">实付金额<text v-if="chosen"> · {{ quantity }}{{ chosen.product.unit||'张' }}</text></text>
-            <text v-if="total==null" class="checkout-placeholder">请先选择票档</text>
-            <text v-else class="checkout-price"><text class="checkout-symbol">¥</text>{{ money(total) }}</text>
+            <text class="total-caption">预估总价<text v-if="chosen"> · {{ quantity }}{{ chosen.product.unit || '张' }}</text></text>
+            <text v-if="total == null" class="checkout-placeholder">请先选择票档</text>
+            <text v-else class="checkout-price"><text class="checkout-symbol">¥</text>{{ displayPrice(total) }}</text>
           </view>
-          <button class="reserve-button" :class="{ pending: !chosen }" :disabled="loading||busy" :loading="busy" @tap="reserve">{{ busy?'正在提交':'确认并付款' }}</button>
+          <button class="next-button" :class="{ pending: !chosen }" :disabled="loading" @tap="goConfirm">
+            <text>下一步，填取票人</text>
+            <text class="next-arrow">›</text>
+          </button>
         </view>
       </view>
 
-      <view v-if="calendarOpen" class="calendar-overlay" @tap="calendarOpen=false">
-        <view class="calendar-sheet" @tap.stop>
+      <!-- Calendar Bottom Sheet -->
+      <view v-if="calendarOpen" class="sheet-overlay" @tap="calendarOpen = false">
+        <view class="sheet-panel" @tap.stop>
           <view class="sheet-handle" />
           <view class="sheet-title">
             <text>选择游玩日期</text>
-            <text class="sheet-close" @tap="calendarOpen=false">×</text>
+            <text class="sheet-close" @tap="calendarOpen = false">×</text>
           </view>
           <view class="month-control">
-            <button class="month-btn" :disabled="loading || month <= today.slice(0,7)" @tap="turnMonth(-1)">‹</button>
+            <button class="month-btn" :disabled="loading || month <= today.slice(0, 7)" @tap="turnMonth(-1)">‹</button>
             <text class="month-label">{{ month.replace('-', '年') }}月</text>
             <button class="month-btn" :disabled="loading || month >= lastMonth" @tap="turnMonth(1)">›</button>
           </view>
           <view v-if="loading" class="loading-note sheet-loading">正在加载价格日历…</view>
           <view v-else class="calendar-grid">
-            <text v-for="w in ['日','一','二','三','四','五','六']" :key="w" class="weekday">{{ w }}</text>
-            <button v-for="(cell,index) in calendarDays" :key="cell.date || 'blank'+index" class="calendar-day" :class="{active:!!cell.date && selectedDate===cell.date, blank:!cell.date}" :disabled="!cell.available" @tap="chooseDate(cell);calendarOpen=false">
+            <text v-for="w in ['日', '一', '二', '三', '四', '五', '六']" :key="w" class="weekday">{{ w }}</text>
+            <button
+              v-for="(cell, index) in calendarDays"
+              :key="cell.date || 'blank' + index"
+              class="calendar-day"
+              :class="{ active: !!cell.date && selectedDate === cell.date, blank: !cell.date }"
+              :disabled="!cell.available"
+              @tap="chooseDate(cell); calendarOpen = false"
+            >
               <text class="day-num">{{ cell.date ? Number(cell.date.slice(-2)) : '' }}</text>
-              <text class="calendar-price">{{ cell.available ? '¥'+money(cell.price) : '' }}</text>
+              <text class="calendar-price">{{ cell.available ? '¥' + displayPrice(cell.price) : '' }}</text>
             </button>
           </view>
           <text class="calendar-caption">仅可选择有价格的可售日期</text>
         </view>
       </view>
+
+      <!-- Full Purchase Notice Bottom Sheet -->
+      <NoticeSheet :visible="noticeSheetOpen" :product="activeNoticeProduct" @close="noticeSheetOpen = false" />
     </template>
   </view>
 </template>
+
 <script setup>
-import { ref, computed } from 'vue';
-import TicketIcon from '@/ticket/TicketIcon.vue';
+import { ref, computed, watch } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
-import { loadCatalog, loadCalendar, money, showError, hasLogin, ensureLogin, createOrder, payOrder } from '@/ticket/api';
+import TicketIcon from '@/ticket/TicketIcon.vue';
+import NoticeSheet from '@/ticket/NoticeSheet.vue';
+import { loadCatalog, loadCalendar, showError } from '@/ticket/api';
 import { relatedCatalogProducts } from '@/ticket/catalog';
 import { productMapImages } from '@/ticket/product-maps';
-import { guestErrors, normalizedGuest } from '@/ticket/guest';
-import { openLogin } from '@/ticket/presentation';
-const quantity=ref(1), guest=ref({name:'',mobile:'',idCard:''}), fieldErrors=ref({}), fieldFocus=ref(''), busy=ref(false);
-const coverFailed=ref(false);
-let requestKey='',requestBody='';
-const product=ref(); const variants=ref([]); const slots=ref([]); const selectedDate=ref(''); const selectedTime=ref(''); const selectedProductId=ref(null);
-const today=ref(''); const month=ref(''); const serverTime=ref(''); const loading=ref(false); const error=ref(''); const calendarError=ref('');
-const calendarOpen=ref(false); const noticeOpen=ref(false); const simulatedPayment=ref(false); let entryId=''; let requestId=0;
-const baseName=p=>String(p.name || '').split(' · ')[0];
-const title=computed(()=>product.value ? baseName(product.value) : '');
-const mapImages=computed(()=>productMapImages(product.value));
-function previewTicketMap(key){
- const image=mapImages.value.find(item=>item.key===key);if(!image)return;
- uni.previewImage({urls:mapImages.value.map(item=>item.url),current:image.url,fail:()=>showError(new Error(image.label+'暂时无法打开，请稍后重试'))});
-}
-const lastMonth=computed(()=>today.value ? String(Number(today.value.slice(0,4))+1)+today.value.slice(4,7) : '');
-const usable=s=>s.available>0 && s.saleEndAt>serverTime.value && s.performanceDate>=today.value;
-const times=computed(()=>[...new Set(slots.value.filter(s=>s.performanceDate===selectedDate.value && usable(s)).map(s=>s.sessionTime))].sort());
-const options=computed(()=>variants.value.flatMap(p=>{
- if(!p.scheduled) return Number(p.available)>0 ? [{product:p,available:Number(p.available),price:p.price,slot:null}] : [];
- const slot=slots.value.find(s=>s.productId===p.id && s.performanceDate===selectedDate.value && s.sessionTime===selectedTime.value && usable(s));
- return slot ? [{product:p,available:Number(slot.available),price:slot.price,slot}] : [];
-}));
-const chosen=computed(()=>options.value.find(o=>o.product.id===selectedProductId.value));
-const calendarDays=computed(()=>{
- if(!month.value) return [];
- const [year,m]=month.value.split('-').map(Number); const offset=new Date(year,m-1,1).getDay();
- return [...Array.from({length:offset},()=>({date:'',available:false})),...Array.from({length:new Date(year,m,0).getDate()},(_,i)=>{
- const date=month.value+'-'+String(i+1).padStart(2,'0'); const rows=slots.value.filter(s=>s.performanceDate===date && usable(s));
- return {date,available:rows.length>0,price:rows.length ? Math.min(...rows.map(s=>s.price)) : null};
- })];
-});
-const quickDates=computed(()=>calendarDays.value.filter(c=>c.date>=today.value && c.available).slice(0,10));
-function weekday(date){const d=new Date(date+'T12:00:00');return date===today.value?'今天':['周日','周一','周二','周三','周四','周五','周六'][d.getDay()];}
-function ticketName(p){return p.areaName || ticketKind(p) || '通用区域';}
-function ticketKind(p){return (p.sessionLabel || '').split(' / ').filter(part=>!/^\d{1,2}:\d{2}$/.test(part) && part!==p.areaName).join(' · ');}
-const hasTicketTypes=computed(()=>new Set(options.value.map(o=>ticketKind(o.product)).filter(Boolean)).size>1);
+import {
+  baseProductTitle,
+  ticketName,
+  ticketKind,
+  parseTicketMeta,
+  ticketEligibility,
+  displayPrice,
+  formatWeekday,
+  saveBookingDraft,
+} from '@/ticket/booking';
 
-let incomingSlot='',incomingMonth='';
-onLoad(async ({id,scheduleId,month:requestedMonth})=>{entryId=id;incomingSlot=scheduleId||'';incomingMonth=requestedMonth||'';await load();});
-async function load(){
- try{error.value='';const c=await loadCatalog();const found=c.products.find(p=>String(p.id)===String(entryId));if(!found)throw Error('门票已下架，请返回重新选票');
- product.value=found;simulatedPayment.value=Boolean(c.simulatedPayment);today.value=c.today;month.value=/^\d{4}-\d{2}$/.test(incomingMonth)?incomingMonth:c.today.slice(0,7);
- variants.value=relatedCatalogProducts(c.products, found);
- if(found.scheduled){await refresh();if(incomingSlot){const slot=slots.value.find(s=>String(s.id)===String(incomingSlot)&&s.productId===found.id&&usable(s));if(slot){selectedDate.value=slot.performanceDate;selectedTime.value=slot.sessionTime;selectedProductId.value=found.id;}else{selectedDate.value='';selectedTime.value='';selectedProductId.value=null;showError(new Error('原场次已不可订，请重新选择'));}}}else if(options.value.length===1)selectedProductId.value=found.id;
- }catch(e){error.value=e.message;}
+const quantity = ref(1);
+const coverFailed = ref(false);
+const product = ref(null);
+const variants = ref([]);
+const slots = ref([]);
+const selectedDate = ref('');
+const selectedTime = ref('');
+const selectedProductId = ref(null);
+const seatFilter = ref('全部');
+const today = ref('');
+const month = ref('');
+const serverTime = ref('');
+const loading = ref(false);
+const error = ref('');
+const calendarError = ref('');
+const calendarOpen = ref(false);
+const noticeSheetOpen = ref(false);
+const simulatedPayment = ref(false);
+
+let entryId = '';
+let incomingSlot = '';
+let incomingMonth = '';
+let requestId = 0;
+
+const title = computed(() => baseProductTitle(product.value));
+const mapImages = computed(() => productMapImages(product.value));
+const lastMonth = computed(() => (today.value ? String(Number(today.value.slice(0, 4)) + 1) + today.value.slice(4, 7) : ''));
+
+const usable = s => s.available > 0 && s.saleEndAt > serverTime.value && s.performanceDate >= today.value;
+
+const times = computed(() => [
+  ...new Set(slots.value.filter(s => s.performanceDate === selectedDate.value && usable(s)).map(s => s.sessionTime)),
+].sort());
+
+const options = computed(() =>
+  variants.value.flatMap(p => {
+    if (!p.scheduled) {
+      return Number(p.available) > 0 ? [{ product: p, available: Number(p.available), price: p.price, slot: null }] : [];
+    }
+    const slot = slots.value.find(
+      s => s.productId === p.id && s.performanceDate === selectedDate.value && s.sessionTime === selectedTime.value && usable(s),
+    );
+    return slot ? [{ product: p, available: Number(slot.available), price: slot.price, slot }] : [];
+  }),
+);
+
+const hasTicketTypes = computed(() => new Set(options.value.map(o => ticketKind(o.product)).filter(Boolean)).size > 1);
+
+const decoratedOptions = computed(() =>
+  options.value.map(option => ({
+    option,
+    meta: parseTicketMeta(option.product),
+    subtitle: ticketEligibility(option.product, hasTicketTypes.value),
+  })),
+);
+
+const seatGroups = computed(() => [...new Set(decoratedOptions.value.map(item => item.meta.seat).filter(Boolean))]);
+const seatFilterTabs = computed(() => ['全部', ...seatGroups.value]);
+
+watch(seatGroups, groups => {
+  if (seatFilter.value !== '全部' && !groups.includes(seatFilter.value)) {
+    seatFilter.value = '全部';
+  }
+});
+
+const visibleOptions = computed(() => {
+  if (seatFilter.value === '全部') return decoratedOptions.value;
+  return decoratedOptions.value.filter(item => item.meta.seat === seatFilter.value);
+});
+
+const chosen = computed(() => options.value.find(o => o.product.id === selectedProductId.value));
+const maxQuantity = computed(() => (chosen.value ? Math.min(10, chosen.value.available) : 1));
+const total = computed(() => (chosen.value ? chosen.value.price * quantity.value : null));
+
+const activeNoticeProduct = computed(() => chosen.value?.product || product.value);
+
+const chosenSummary = computed(() => {
+  if (!chosen.value) return '';
+  const parts = [];
+  if (selectedDate.value) parts.push(selectedDate.value.slice(5));
+  if (selectedTime.value) parts.push(selectedTime.value + '场');
+  parts.push(ticketName(chosen.value.product));
+  parts.push(quantity.value + (chosen.value.product.unit || '张'));
+  return parts.join(' · ');
+});
+
+const calendarDays = computed(() => {
+  if (!month.value) return [];
+  const [year, m] = month.value.split('-').map(Number);
+  const offset = new Date(year, m - 1, 1).getDay();
+  return [
+    ...Array.from({ length: offset }, () => ({ date: '', available: false })),
+    ...Array.from({ length: new Date(year, m, 0).getDate() }, (_, i) => {
+      const date = month.value + '-' + String(i + 1).padStart(2, '0');
+      const rows = slots.value.filter(s => s.performanceDate === date && usable(s));
+      return { date, available: rows.length > 0, price: rows.length ? Math.min(...rows.map(s => s.price)) : null };
+    }),
+  ];
+});
+
+const quickDates = computed(() => calendarDays.value.filter(c => c.date >= today.value && c.available).slice(0, 10));
+
+function weekday(date) {
+  return formatWeekday(date, today.value);
 }
-async function refresh(){
- const key=++requestId;loading.value=true;calendarError.value='';slots.value=[];
- try{const results=await Promise.all(variants.value.filter(p=>p.scheduled).map(async p=>({id:p.id,result:await loadCalendar(p.id,month.value)})));
- if(key!==requestId)return; slots.value=results.flatMap(({id,result})=>result.rows.map(s=>({...s,productId:id})));if(results.length){today.value=results[0].result.today;serverTime.value=results[0].result.serverTime;}
- }catch(e){if(key===requestId)calendarError.value=e.message || '日历加载失败，请重试';}finally{if(key===requestId){loading.value=false;if(!calendarError.value && !selectedDate.value && quickDates.value.length)chooseDate(quickDates.value[0]);}}
+
+function previewTicketMap(key) {
+  const image = mapImages.value.find(item => item.key === key);
+  if (!image) return;
+  uni.previewImage({
+    urls: mapImages.value.map(item => item.url),
+    current: image.url,
+    fail: () => showError(new Error(image.label + '暂时无法打开，请稍后重试')),
+  });
 }
-function chooseDate(cell){if(busy.value || loading.value || !cell.available)return;quantity.value=1;selectedDate.value=cell.date;selectedTime.value='';selectedProductId.value=null;if(times.value.length)chooseTime(times.value[0]);}
-function chooseTime(time){if(busy.value || loading.value || !times.value.includes(time))return;quantity.value=1;selectedTime.value=time;selectedProductId.value=options.value.length===1?options.value[0].product.id:null;}
-async function turnMonth(delta){if(busy.value || loading.value)return;const [year,m]=month.value.split('-').map(Number);const date=new Date(year,m-1+delta,1);const next=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0');if(next<today.value.slice(0,7)||next>lastMonth.value)return;month.value=next;selectedDate.value='';selectedTime.value='';selectedProductId.value=null;await refresh();}
-const maxQuantity=computed(()=>chosen.value?Math.min(10,chosen.value.available):1);
-const total=computed(()=>chosen.value?chosen.value.price*quantity.value:null);
-function selectVariant(id){if(busy.value||loading.value)return;selectedProductId.value=id;quantity.value=1;}
-function changeQuantity(delta){if(busy.value)return;const next=quantity.value+delta;if(next>=1&&next<=maxQuantity.value){quantity.value=next;}}
-function editGuest(){fieldErrors.value={};}
-function blurGuest(field){if(!guest.value[field]?.trim()){fieldFocus.value='';return;}if(field==='idCard')guest.value.idCard=guest.value.idCard.trim().toUpperCase();const errors=guestErrors(guest.value);fieldErrors.value={...fieldErrors.value,[field]:errors[field]||''};fieldFocus.value='';}
-async function reserve(){
- if(busy.value||loading.value)return;
- if(!hasLogin()){openLogin();return;}
- if(!chosen.value){uni.pageScrollTo({selector:'#booking-options',duration:200});showError(new Error(!selectedDate.value&&product.value.scheduled?'请选择出行日期':!selectedTime.value&&product.value.scheduled?'请选择演出场次':'请选择票档'));return;}
- if(!Number.isInteger(quantity.value)||quantity.value<1||quantity.value>maxQuantity.value){showError(new Error('请核对购买数量'));return;}
- const errors=guestErrors(guest.value);fieldErrors.value=errors;
- if(Object.keys(errors).length){fieldFocus.value=Object.keys(errors)[0];uni.pageScrollTo({selector:'#visitor-info',duration:200});showError(new Error(errors[fieldFocus.value]));return;}
- const option=chosen.value;const visitor=normalizedGuest(guest.value);
- const data={productId:option.product.id,quantity:quantity.value,pickupType:'PHONE',pickupSuffix:visitor.mobile.slice(-6),guest:visitor};if(option.slot)data.scheduleId=option.slot.id;
- const body=JSON.stringify(data);if(body!==requestBody){requestKey=`qgq_${Date.now()}_${Math.random().toString(36).slice(2)}`;requestBody=body;}
- busy.value=true;let order;let paymentResult;
- try{await ensureLogin();order=await createOrder({...data,requestKey});if(order.amount!==option.price*quantity.value)throw new Error('价格已更新，请在订单中核对后再付款');if(option.product.refundPolicy?.text&&order.refundRuleText!==option.product.refundPolicy.text)throw new Error('退票规则已更新，请在订单中核对后再付款');if(order.status==='WAITING')paymentResult=await payOrder(order.id);}
- catch(e){showError(e);return;}finally{busy.value=false;}
- if(order)uni.redirectTo({url:'/pages/ticket/order?id='+encodeURIComponent(order.id)+(paymentResult?.pending?'&payment=pending':'')});
+
+onLoad(async ({ id, scheduleId, month: requestedMonth }) => {
+  entryId = id;
+  incomingSlot = scheduleId || '';
+  incomingMonth = requestedMonth || '';
+  await load();
+});
+
+async function load() {
+  try {
+    error.value = '';
+    const c = await loadCatalog();
+    const found = c.products.find(p => String(p.id) === String(entryId));
+    if (!found) throw new Error('门票已下架，请返回重新选票');
+    product.value = found;
+    simulatedPayment.value = Boolean(c.simulatedPayment);
+    today.value = c.today;
+    month.value = /^\d{4}-\d{2}$/.test(incomingMonth) ? incomingMonth : c.today.slice(0, 7);
+    variants.value = relatedCatalogProducts(c.products, found);
+    if (found.scheduled) {
+      await refresh();
+      if (incomingSlot) {
+        const slot = slots.value.find(s => String(s.id) === String(incomingSlot) && s.productId === found.id && usable(s));
+        if (slot) {
+          selectedDate.value = slot.performanceDate;
+          selectedTime.value = slot.sessionTime;
+          selectedProductId.value = found.id;
+        } else {
+          selectedDate.value = '';
+          selectedTime.value = '';
+          selectedProductId.value = null;
+          showError(new Error('原场次已不可订，请重新选择'));
+        }
+      }
+    } else if (options.value.length === 1) {
+      selectedProductId.value = found.id;
+    }
+  } catch (e) {
+    error.value = e.message;
+  }
 }
-function goBack(){uni.navigateBack();}
+
+async function refresh() {
+  const key = ++requestId;
+  loading.value = true;
+  calendarError.value = '';
+  slots.value = [];
+  try {
+    const results = await Promise.all(
+      variants.value.filter(p => p.scheduled).map(async p => ({ id: p.id, result: await loadCalendar(p.id, month.value) })),
+    );
+    if (key !== requestId) return;
+    slots.value = results.flatMap(({ id, result }) => result.rows.map(s => ({ ...s, productId: id })));
+    if (results.length) {
+      today.value = results[0].result.today;
+      serverTime.value = results[0].result.serverTime;
+    }
+  } catch (e) {
+    if (key === requestId) calendarError.value = e.message || '日历加载失败，请重试';
+  } finally {
+    if (key === requestId) {
+      loading.value = false;
+      if (!calendarError.value && !selectedDate.value && quickDates.value.length) {
+        chooseDate(quickDates.value[0]);
+      }
+    }
+  }
+}
+
+function chooseDate(cell) {
+  if (loading.value || !cell.available) return;
+  quantity.value = 1;
+  selectedDate.value = cell.date;
+  selectedTime.value = '';
+  selectedProductId.value = null;
+  if (times.value.length) chooseTime(times.value[0]);
+}
+
+function chooseTime(time) {
+  if (loading.value || !times.value.includes(time)) return;
+  quantity.value = 1;
+  selectedTime.value = time;
+  selectedProductId.value = options.value.length === 1 ? options.value[0].product.id : null;
+}
+
+async function turnMonth(delta) {
+  if (loading.value) return;
+  const [year, m] = month.value.split('-').map(Number);
+  const date = new Date(year, m - 1 + delta, 1);
+  const next = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+  if (next < today.value.slice(0, 7) || next > lastMonth.value) return;
+  month.value = next;
+  selectedDate.value = '';
+  selectedTime.value = '';
+  selectedProductId.value = null;
+  await refresh();
+}
+
+function selectVariant(id) {
+  if (loading.value) return;
+  selectedProductId.value = id;
+  quantity.value = 1;
+}
+
+function changeQuantity(delta) {
+  const next = quantity.value + delta;
+  if (next >= 1 && next <= maxQuantity.value) {
+    quantity.value = next;
+  }
+}
+
+function goConfirm() {
+  if (loading.value) return;
+  if (!chosen.value) {
+    uni.pageScrollTo({ selector: '#booking-options', duration: 200 });
+    showError(
+      new Error(
+        !selectedDate.value && product.value.scheduled
+          ? '请选择出行日期'
+          : !selectedTime.value && product.value.scheduled
+            ? '请选择演出场次'
+            : '请选择票档',
+      ),
+    );
+    return;
+  }
+  if (!Number.isInteger(quantity.value) || quantity.value < 1 || quantity.value > maxQuantity.value) {
+    showError(new Error('请核对购买数量'));
+    return;
+  }
+  const option = chosen.value;
+  saveBookingDraft({
+    product: option.product,
+    slot: option.slot || null,
+    price: option.price,
+    available: option.available,
+    quantity: quantity.value,
+    selectedDate: selectedDate.value,
+    selectedTime: selectedTime.value,
+    today: today.value,
+    title: title.value,
+    simulatedPayment: simulatedPayment.value,
+  });
+  const query = [
+    'id=' + encodeURIComponent(option.product.id),
+    'quantity=' + encodeURIComponent(quantity.value),
+    option.slot ? 'scheduleId=' + encodeURIComponent(option.slot.id) : '',
+    selectedDate.value ? 'month=' + encodeURIComponent(selectedDate.value.slice(0, 7)) : '',
+  ]
+    .filter(Boolean)
+    .join('&');
+  uni.navigateTo({
+    url: '/pages/ticket/confirm?' + query,
+    fail: () => showError(new Error('打开确认订单页失败，请重试')),
+  });
+}
 </script>
+
 <style scoped>
 .detail-page {
   min-height: 100vh;
   box-sizing: border-box;
-  padding: 20rpx 24rpx calc(210rpx + env(safe-area-inset-bottom));
-  background: #F4F5F7;
-  color: #1D2129;
+  padding: 0 24rpx calc(220rpx + env(safe-area-inset-bottom));
+  background: #F6F3EE;
+  color: #1F1D1A;
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'HarmonyOS Sans SC', 'Noto Sans SC', 'Helvetica Neue', sans-serif;
 }
 
+button::after {
+  border: 0;
+}
+
 .simulation-strip {
-  margin: -20rpx -24rpx 16rpx;
+  margin: 0 -24rpx;
   padding: 12rpx 24rpx;
-  background: #F8F7F4;
+  background: #FAF3E6;
   text-align: center;
+  border-bottom: 1rpx solid #EADBC2;
 }
 
 .sim-text {
   font-size: 21rpx;
-  color: #8E867B;
+  color: #8E6224;
   line-height: 1.4;
+}
+
+/* Two-Step Progress Header */
+.step-bar {
+  margin: 0 -24rpx 20rpx;
+  padding: 16rpx 32rpx 18rpx;
+  background: #FFFFFF;
+  border-bottom: 1rpx solid #EFEAE2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20rpx;
+}
+
+.step-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.step-dot {
+  width: 32rpx;
+  height: 32rpx;
+  line-height: 32rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: #A82424;
+  color: #FFFFFF;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
+.step-dot.muted {
+  background: transparent;
+  border: 2rpx solid #D4CBBF;
+  color: #9B9389;
+  box-sizing: border-box;
+  line-height: 28rpx;
+}
+
+.step-label {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #A82424;
+}
+
+.step-label.muted {
+  font-weight: 400;
+  color: #9B9389;
+}
+
+.step-line {
+  width: 72rpx;
+  height: 2rpx;
+  background: #E3DACB;
 }
 
 .empty-state {
@@ -303,7 +635,7 @@ function goBack(){uni.navigateBack();}
 }
 
 .empty-text {
-  color: #86909C;
+  color: #8A8177;
   font-size: 26rpx;
   line-height: 1.7;
 }
@@ -314,30 +646,31 @@ function goBack(){uni.navigateBack();}
   height: 68rpx;
   line-height: 68rpx;
   border-radius: 34rpx;
-  background: #FDF2F2;
-  color: #B32424;
+  background: #FDF4F3;
+  color: #A82424;
   font-size: 25rpx;
   font-weight: 500;
 }
 
-/* Compact 4:5 Poster Product Header */
+/* 1. Product Header Card */
 .product-card {
   display: flex;
   align-items: center;
   gap: 24rpx;
   padding: 24rpx;
   background: #FFFFFF;
-  border-radius: 22rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.025);
+  border-radius: 24rpx;
+  border: 1rpx solid #EFEAE2;
+  box-shadow: 0 4rpx 16rpx rgba(31, 29, 26, 0.035);
 }
 
 .product-image {
-  width: 112rpx;
-  height: 140rpx;
+  width: 124rpx;
+  height: 158rpx;
   flex-shrink: 0;
-  border-radius: 16rpx;
-  background: #ECEEF2;
-  border: 1rpx solid rgba(0, 0, 0, 0.04);
+  border-radius: 18rpx;
+  background: #2E1214;
+  border: 1rpx solid rgba(230, 213, 186, 0.45);
 }
 
 .product-info {
@@ -348,19 +681,74 @@ function goBack(){uni.navigateBack();}
   gap: 10rpx;
 }
 
+.product-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
 .product-title {
-  display: block;
+  flex: 1;
+  min-width: 0;
   font-size: 32rpx;
   font-weight: 600;
-  color: #1D2129;
+  color: #1F1D1A;
   line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.official-badge {
+  flex-shrink: 0;
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  background: #FAF3E6;
+  color: #8E6224;
+  font-size: 20rpx;
+  font-weight: 500;
 }
 
 .product-subtitle {
   display: block;
   font-size: 23rpx;
-  color: #86909C;
+  color: #7D756C;
   line-height: 1.45;
+}
+
+.map-chip-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-top: 4rpx;
+}
+
+.map-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  margin: 0;
+  min-height: 60rpx;
+  padding: 12rpx 22rpx;
+  box-sizing: border-box;
+  border-radius: 12rpx;
+  background: #A82424;
+  border: 1rpx solid #962020;
+  color: #FFFFFF;
+  line-height: 1.3;
+  box-shadow: 0 4rpx 10rpx rgba(168, 36, 36, 0.12);
+}
+
+.map-chip-pressed {
+  background: #8F1D1D;
+}
+
+.map-chip-text {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #FFFFFF;
 }
 
 .product-meta {
@@ -376,8 +764,8 @@ function goBack(){uni.navigateBack();}
   gap: 8rpx;
   padding: 4rpx 14rpx;
   border-radius: 8rpx;
-  background: #F4F5F7;
-  color: #4E5969;
+  background: #F7F4EE;
+  color: #5C5349;
   font-size: 20rpx;
   line-height: 1.45;
 }
@@ -386,43 +774,119 @@ function goBack(){uni.navigateBack();}
   width: 8rpx;
   height: 8rpx;
   border-radius: 50%;
-  background: #B32424;
+  background: #A82424;
 }
 
 .meta-note {
   font-size: 21rpx;
-  color: #86909C;
+  color: #8A8177;
 }
 
-/* Main Cards */
-.selection-card,
-.guest-card,
-.notice-card {
+/* 2. Compact purchase notice entry */
+.notice-banner {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 20rpx 0 0;
+  padding: 20rpx 24rpx;
+  border-radius: 18rpx;
+  background: #FCF7ED;
+  border: 1rpx solid #EADBC2;
+  text-align: left;
+  line-height: 1.4;
+}
+
+.notice-banner-pressed {
+  background: #F5ECD9;
+}
+
+.notice-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  min-height: 36rpx;
+}
+
+.notice-banner-title-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.notice-icon-badge {
+  width: 32rpx;
+  height: 32rpx;
+  border-radius: 50%;
+  background: #B5894B;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.notice-icon-mark {
+  color: #FFFFFF;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.notice-banner-title {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #5C3D12;
+}
+
+.notice-banner-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  flex-shrink: 0;
+}
+
+.notice-more-text {
+  font-size: 23rpx;
+  font-weight: 500;
+  color: #9A6924;
+}
+
+.notice-more-arrow {
+  font-size: 28rpx;
+  color: #9A6924;
+  line-height: 1;
+}
+
+/* 3. Main Selection Card */
+.selection-card {
   background: #FFFFFF;
-  border-radius: 22rpx;
+  border-radius: 24rpx;
   padding: 28rpx 26rpx;
   margin-top: 20rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.025);
+  border: 1rpx solid #EFEAE2;
+  box-shadow: 0 4rpx 16rpx rgba(31, 29, 26, 0.035);
 }
 
 .block-heading {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 16rpx;
   margin-bottom: 18rpx;
 }
 
 .heading-text {
-  font-size: 29rpx;
+  font-size: 28rpx;
   font-weight: 600;
-  color: #1D2129;
+  color: #1F1D1A;
   line-height: 1.4;
 }
 
 .block-hint {
   font-size: 22rpx;
-  color: #86909C;
+  color: #8A8177;
   text-align: right;
   line-height: 1.4;
 }
@@ -440,7 +904,7 @@ function goBack(){uni.navigateBack();}
   margin-top: 0;
 }
 
-/* Date Strip with Soft Right Fade Mask */
+/* Date Strip */
 .date-picker-row {
   display: flex;
   gap: 12rpx;
@@ -497,34 +961,34 @@ function goBack(){uni.navigateBack();}
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 156rpx;
+  width: 138rpx;
   box-sizing: border-box;
-  min-height: 128rpx;
-  padding: 16rpx 10rpx;
+  min-height: 124rpx;
+  padding: 14rpx 8rpx;
   margin: 0;
-  background: #F7F8FA;
+  background: #FAF8F5;
   border: 2rpx solid transparent;
-  border-radius: 16rpx;
+  border-radius: 18rpx;
   line-height: 1.3;
-  color: #1D2129;
+  color: #1F1D1A;
 }
 
 .date-week {
   font-size: 21rpx;
-  color: #86909C;
+  color: #8A8177;
 }
 
 .date-number {
-  font-size: 28rpx;
+  font-size: 26rpx;
   font-weight: 600;
-  color: #1D2129;
+  color: #1F1D1A;
   margin: 6rpx 0 4rpx;
   font-variant-numeric: tabular-nums;
 }
 
 .date-price {
   font-size: 19rpx;
-  color: #4E5969;
+  color: #7D756C;
   font-variant-numeric: tabular-nums;
 }
 
@@ -537,24 +1001,24 @@ function goBack(){uni.navigateBack();}
   gap: 2rpx;
   margin: 0;
   padding: 10rpx 0;
-  background: #F7F8FA;
-  border: 1rpx solid #EFEFF2;
-  border-radius: 16rpx;
+  background: #FAF8F5;
+  border: 1rpx solid #EAE3D8;
+  border-radius: 18rpx;
   line-height: 1.25;
-  color: #4E5969;
+  color: #6E655C;
 }
 
 .calendar-entry-label {
-  font-size: 22rpx;
+  font-size: 21rpx;
 }
 
 .calendar-entry-arrow {
   font-size: 24rpx;
-  color: #86909C;
+  color: #9B9389;
   margin-top: 2rpx;
 }
 
-/* Session Grid (Adaptive 2 or 3 columns) */
+/* Session Grid */
 .session-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -573,9 +1037,9 @@ function goBack(){uni.navigateBack();}
   padding: 0 12rpx;
   box-sizing: border-box;
   border: 2rpx solid transparent;
-  border-radius: 16rpx;
-  background: #F7F8FA;
-  color: #1D2129;
+  border-radius: 18rpx;
+  background: #FAF8F5;
+  color: #1F1D1A;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -583,96 +1047,137 @@ function goBack(){uni.navigateBack();}
 }
 
 .session-time {
-  font-size: 28rpx;
-  font-weight: 500;
+  font-size: 27rpx;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .session-unit {
-  font-size: 22rpx;
-  color: #86909C;
+  font-size: 21rpx;
+  color: #8A8177;
 }
 
-/* 2x2 Seat Tier Grid */
-.ticket-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+/* Seat Filter Pills */
+.seat-filter {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx;
+  border-radius: 14rpx;
+  background: #F5F2EC;
+}
+
+.seat-filter-tab {
+  padding: 8rpx 18rpx;
+  border-radius: 10rpx;
+  font-size: 22rpx;
+  color: #7D756C;
+  line-height: 1.3;
+}
+
+.seat-filter-tab.active {
+  background: #FFFFFF;
+  color: #A82424;
+  font-weight: 600;
+  box-shadow: 0 2rpx 6rpx rgba(31, 29, 26, 0.06);
+}
+
+/* Structured Full-Width Ticket Cards */
+.ticket-list {
+  display: flex;
+  flex-direction: column;
   gap: 16rpx;
 }
 
-.ticket-grid.single-tier {
-  grid-template-columns: 1fr;
-}
-
-.ticket-option {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+.ticket-row-card {
   width: 100%;
-  min-height: 158rpx;
   margin: 0;
-  padding: 24rpx 24rpx 22rpx;
+  padding: 24rpx 22rpx;
   box-sizing: border-box;
-  text-align: left;
-  border: 2rpx solid transparent;
-  border-radius: 18rpx;
-  background: #F7F8FA;
-  line-height: 1.35;
-}
-
-.tier-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 20rpx;
+  text-align: left;
+  border-radius: 20rpx;
+  background: #FAF8F5;
+  border: 2rpx solid transparent;
+  line-height: 1.4;
+}
+
+.ticket-row-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
   gap: 8rpx;
-  width: 100%;
+}
+
+.ticket-title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.seat-badge {
+  flex-shrink: 0;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+  font-size: 20rpx;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.seat-badge.vip {
+  background: #F7EFEF;
+  color: #9A2A2A;
+}
+
+.seat-badge.gold {
+  background: linear-gradient(135deg, #F6E9D2 0%, #ECD7B2 100%);
+  color: #7D541E;
 }
 
 .ticket-name {
   font-size: 28rpx;
-  font-weight: 500;
-  color: #1D2129;
-  overflow-wrap: anywhere;
-}
-
-.tier-check {
-  width: 32rpx;
-  height: 32rpx;
-  line-height: 32rpx;
-  text-align: center;
-  border-radius: 50%;
-  background: #B32424;
-  color: #FFFFFF;
-  font-size: 20rpx;
-  font-weight: 700;
-  flex-shrink: 0;
+  font-weight: 600;
+  color: #1F1D1A;
+  line-height: 1.35;
 }
 
 .ticket-stock {
   padding: 2rpx 10rpx;
-  border-radius: 6rpx;
-  background: #FDF2F2;
-  color: #B32424;
+  border-radius: 8rpx;
+  background: #FCEAEA;
+  color: #A82424;
   font-size: 19rpx;
+  font-weight: 500;
   flex-shrink: 0;
 }
 
-.ticket-kind {
-  display: block;
-  margin-top: 6rpx;
-  font-size: 21rpx;
-  color: #86909C;
+.ticket-sub {
+  font-size: 22rpx;
+  color: #8A8177;
+  line-height: 1.4;
 }
 
-.tier-bottom {
-  margin-top: 20rpx;
+.ticket-row-right {
+  flex-shrink: 0;
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.price-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
 }
 
 .ticket-price {
-  color: #1D2129;
-  font-variant-numeric: tabular-nums;
+  color: #1F1D1A;
+  line-height: 1.1;
 }
 
 .price-symbol {
@@ -681,17 +1186,48 @@ function goBack(){uni.navigateBack();}
 }
 
 .price-val {
-  font-size: 35rpx;
+  font-size: 34rpx;
   font-weight: 600;
 }
 
-/* Active Selection State (Soft & Comfortable) */
+.price-unit {
+  font-size: 20rpx;
+  color: #948B80;
+  margin-top: 6rpx;
+}
+
+.radio-circle {
+  width: 38rpx;
+  height: 38rpx;
+  border-radius: 50%;
+  border: 2rpx solid #D4CBBF;
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.radio-circle.checked {
+  background: #A82424;
+  border-color: #A82424;
+}
+
+.radio-check {
+  color: #FFFFFF;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Active Selection States */
 .date-option.active,
 .session-option.active,
-.ticket-option.active {
-  border-color: rgba(179, 36, 36, 0.55);
-  background: #FFF6F6;
-  color: #B32424;
+.ticket-row-card.active {
+  border-color: #A82424;
+  background: #FDF5F4;
+  box-shadow: 0 4rpx 14rpx rgba(168, 36, 36, 0.08);
 }
 
 .date-option.active .date-week,
@@ -699,15 +1235,15 @@ function goBack(){uni.navigateBack();}
 .date-option.active .date-price,
 .session-option.active .session-time,
 .session-option.active .session-unit,
-.ticket-option.active .ticket-name,
-.ticket-option.active .ticket-price {
-  color: #B32424;
+.ticket-row-card.active .ticket-name,
+.ticket-row-card.active .ticket-price {
+  color: #A82424;
 }
 
 .section-placeholder,
 .loading-note {
   font-size: 24rpx;
-  color: #86909C;
+  color: #8A8177;
   line-height: 1.6;
   padding: 8rpx 4rpx 4rpx;
 }
@@ -715,7 +1251,7 @@ function goBack(){uni.navigateBack();}
 .inline-error {
   font-size: 22rpx;
   line-height: 1.6;
-  color: #B32424;
+  color: #A82424;
   margin-top: 14rpx;
   display: flex;
   justify-content: space-between;
@@ -726,11 +1262,11 @@ function goBack(){uni.navigateBack();}
   font-weight: 500;
 }
 
-/* Unified Quantity Row inside Main Decision Card */
+/* Quantity Stepper */
 .quantity-divider {
   margin-top: 30rpx;
   padding-top: 26rpx;
-  border-top: 1rpx solid #F0F1F5;
+  border-top: 1rpx solid #F0EBE3;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -743,15 +1279,15 @@ function goBack(){uni.navigateBack();}
 }
 
 .compact-title {
-  font-size: 29rpx;
+  font-size: 28rpx;
   font-weight: 600;
-  color: #1D2129;
+  color: #1F1D1A;
 }
 
 .quantity-caption {
   display: block;
   font-size: 22rpx;
-  color: #86909C;
+  color: #8A8177;
   margin-top: 4rpx;
 }
 
@@ -760,7 +1296,7 @@ function goBack(){uni.navigateBack();}
   align-items: center;
   gap: 8rpx;
   padding: 6rpx;
-  background: #F4F5F7;
+  background: #F5F2EC;
   border-radius: 999rpx;
 }
 
@@ -772,119 +1308,27 @@ function goBack(){uni.navigateBack();}
   margin: 0;
   border-radius: 50%;
   background: #FFFFFF;
-  color: #1D2129;
+  color: #1F1D1A;
   font-size: 28rpx;
-  box-shadow: 0 2rpx 4rpx rgba(0, 0, 0, 0.05);
+  box-shadow: 0 2rpx 6rpx rgba(31, 29, 26, 0.06);
 }
 
 .qty-btn[disabled] {
-  color: #C9CDD4;
+  color: #C7BEB3;
   background: transparent;
   box-shadow: none;
 }
 
 .qty-value {
-  min-width: 48rpx;
+  min-width: 52rpx;
   text-align: center;
   font-size: 28rpx;
   font-weight: 600;
-  color: #1D2129;
+  color: #1F1D1A;
   font-variant-numeric: tabular-nums;
 }
 
-/* Visitor Form */
-.guest-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12rpx;
-  margin-bottom: 10rpx;
-}
-
-.guest-heading-hint {
-  font-size: 22rpx;
-  color: #86909C;
-}
-
-.guest-field {
-  display: flex;
-  align-items: center;
-  gap: 20rpx;
-  min-height: 92rpx;
-  border-bottom: 1rpx solid #F0F1F5;
-}
-
-.guest-field.last-field {
-  border-bottom: 0;
-}
-
-.guest-label {
-  width: 128rpx;
-  flex-shrink: 0;
-  font-size: 26rpx;
-  color: #4E5969;
-}
-
-.guest-field input {
-  flex: 1;
-  min-width: 0;
-  font-size: 26rpx;
-  color: #1D2129;
-  height: 72rpx;
-}
-
-.input-placeholder {
-  color: #C9CDD4;
-}
-
-.field-invalid {
-  border-bottom-color: #B32424;
-}
-
-.field-error {
-  display: block;
-  font-size: 22rpx;
-  color: #B32424;
-  line-height: 1.5;
-  padding: 8rpx 0 4rpx 148rpx;
-}
-
-.guest-note {
-  display: block;
-  margin-top: 14rpx;
-  font-size: 21rpx;
-  color: #86909C;
-  line-height: 1.6;
-}
-
-/* Notice & Agreement */
-.notice-head {
-  margin-bottom: 12rpx;
-}
-
-.notice-toggle {
-  color: #86909C;
-}
-
-.notice-short {
-  display: block;
-  font-size: 24rpx;
-  color: #4E5969;
-  line-height: 1.65;
-}
-
-.notice-body {
-  display: block;
-  margin-top: 18rpx;
-  padding-top: 18rpx;
-  border-top: 1rpx solid #F0F1F5;
-  font-size: 24rpx;
-  color: #4E5969;
-  line-height: 1.8;
-  white-space: pre-wrap;
-}
-
-/* Sticky Checkout Bar */
+/* Sticky Bottom Bar */
 .booking-bar {
   position: fixed;
   left: 0;
@@ -893,30 +1337,33 @@ function goBack(){uni.navigateBack();}
   z-index: 20;
   box-sizing: border-box;
   background: #FFFFFF;
-  border-top: 1rpx solid #F0F1F5;
-  box-shadow: 0 -4rpx 18rpx rgba(0, 0, 0, 0.035);
+  border-top: 1rpx solid #EDE7DE;
+  box-shadow: 0 -6rpx 20rpx rgba(31, 29, 26, 0.045);
   padding: 18rpx 28rpx calc(18rpx + env(safe-area-inset-bottom));
 }
 
 .checkout-summary-bar {
-  margin-bottom: 12rpx;
-  padding: 8rpx 16rpx;
-  background: #F4F5F7;
-  border-radius: 10rpx;
+  margin-bottom: 14rpx;
+  padding: 10rpx 18rpx;
+  background: #F8F5F0;
+  border-radius: 12rpx;
 }
 
 .checkout-summary {
   display: block;
-  color: #4E5969;
+  color: #665D53;
   font-size: 22rpx;
   line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .checkout-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24rpx;
+  gap: 20rpx;
 }
 
 .checkout-total {
@@ -927,7 +1374,7 @@ function goBack(){uni.navigateBack();}
 .total-caption {
   display: block;
   font-size: 21rpx;
-  color: #86909C;
+  color: #8A8177;
   line-height: 1.4;
 }
 
@@ -935,16 +1382,16 @@ function goBack(){uni.navigateBack();}
   display: block;
   font-size: 28rpx;
   font-weight: 500;
-  color: #86909C;
+  color: #8A8177;
   line-height: 1.4;
-  margin-top: 2rpx;
+  margin-top: 4rpx;
 }
 
 .checkout-price {
   display: block;
-  font-size: 40rpx;
-  line-height: 1.2;
-  color: #B32424;
+  font-size: 42rpx;
+  line-height: 1.15;
+  color: #A82424;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   margin-top: 2rpx;
@@ -955,91 +1402,105 @@ function goBack(){uni.navigateBack();}
   margin-right: 4rpx;
 }
 
-.reserve-button {
-  flex: 0 0 284rpx;
-  height: 84rpx;
-  line-height: 84rpx;
+.next-button {
+  flex-shrink: 0;
+  height: 86rpx;
+  line-height: 86rpx;
   margin: 0;
-  padding: 0 24rpx;
-  border-radius: 42rpx;
-  background: #B32424;
+  padding: 0 34rpx;
+  border-radius: 43rpx;
+  background: linear-gradient(135deg, #B52A2A 0%, #8F1B1B 100%);
   color: #FFFFFF;
-  font-size: 28rpx;
+  font-size: 27rpx;
   font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  box-shadow: 0 8rpx 20rpx rgba(168, 36, 36, 0.25);
   white-space: nowrap;
 }
 
-.reserve-button.pending {
+.next-arrow {
+  font-size: 32rpx;
+  line-height: 1;
+  margin-top: -2rpx;
+}
+
+.next-button.pending {
   opacity: 0.52;
+  box-shadow: none;
 }
 
-.reserve-button:active {
-  background: #961D1D;
+.next-button:active {
+  opacity: 0.9;
 }
 
-.reserve-button[disabled] {
-  opacity: 0.45;
-}
-
-/* Calendar Bottom Sheet */
-.calendar-overlay {
+/* Bottom Sheets */
+.sheet-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(20, 16, 14, 0.48);
   z-index: 50;
   display: flex;
   align-items: flex-end;
 }
 
-.calendar-sheet {
+.sheet-panel {
   width: 100%;
   background: #FFFFFF;
-  border-radius: 28rpx 28rpx 0 0;
+  border-radius: 32rpx 32rpx 0 0;
   padding: 18rpx 28rpx calc(32rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
-  max-height: 84vh;
-  max-height: 84dvh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
 }
 
 .sheet-handle {
   width: 68rpx;
   height: 8rpx;
-  background: #E5E6EB;
+  background: #E3DDD4;
   border-radius: 999rpx;
-  margin: 0 auto 24rpx;
+  margin: 0 auto 22rpx;
+  flex-shrink: 0;
 }
 
 .sheet-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 32rpx;
+  font-size: 31rpx;
   font-weight: 600;
-  color: #1D2129;
-  padding: 0 4rpx;
+  color: #1F1D1A;
+  padding: 0 4rpx 20rpx;
+  border-bottom: 1rpx solid #F0EBE3;
+  flex-shrink: 0;
 }
 
 .sheet-close {
-  font-size: 40rpx;
+  width: 52rpx;
+  height: 52rpx;
+  line-height: 48rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: #F6F3EE;
+  font-size: 36rpx;
   font-weight: 400;
-  color: #86909C;
-  padding: 0 10rpx;
-  line-height: 1;
+  color: #7D756C;
 }
 
 .month-control {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin: 26rpx 0 20rpx;
+  margin: 24rpx 0 18rpx;
 }
 
 .month-label {
   font-size: 30rpx;
   font-weight: 600;
-  color: #1D2129;
+  color: #1F1D1A;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1050,8 +1511,8 @@ function goBack(){uni.navigateBack();}
   height: 60rpx;
   line-height: 56rpx;
   border-radius: 50%;
-  background: #F4F5F7;
-  color: #1D2129;
+  background: #F6F3EE;
+  color: #1F1D1A;
   font-size: 36rpx;
 }
 
@@ -1073,8 +1534,8 @@ function goBack(){uni.navigateBack();}
 .weekday {
   text-align: center;
   font-size: 22rpx;
-  color: #86909C;
-  padding: 8rpx 0 14rpx;
+  color: #8A8177;
+  padding: 8rpx 0 12rpx;
 }
 
 .calendar-day {
@@ -1082,39 +1543,39 @@ function goBack(){uni.navigateBack();}
   width: 100%;
   margin: 0;
   padding: 12rpx 0;
-  min-height: 94rpx;
+  min-height: 92rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4rpx;
-  background: #F7F8FA;
+  background: #FAF8F5;
   border: 2rpx solid transparent;
   border-radius: 14rpx;
   line-height: 1.3;
-  color: #1D2129;
+  color: #1F1D1A;
 }
 
 .day-num {
-  font-size: 28rpx;
+  font-size: 27rpx;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
 .calendar-day[disabled] {
   background: transparent;
-  color: #C9CDD4;
+  color: #CCC5BC;
 }
 
 .calendar-price {
   font-size: 18rpx;
-  color: #B32424;
+  color: #A82424;
   font-variant-numeric: tabular-nums;
 }
 
 .calendar-day.active {
-  background: #B32424;
-  border-color: #B32424;
+  background: #A82424;
+  border-color: #A82424;
   color: #FFFFFF;
 }
 
@@ -1130,13 +1591,8 @@ function goBack(){uni.navigateBack();}
 .calendar-caption {
   display: block;
   font-size: 22rpx;
-  color: #86909C;
+  color: #8A8177;
   text-align: center;
-  margin-top: 24rpx;
+  margin-top: 22rpx;
 }
-.ticket-map-actions { display:flex;gap:16rpx;margin:0 0 20rpx; }
-.ticket-map-button { display:flex;align-items:center;gap:12rpx;flex:1;min-width:0;margin:0;padding:0 22rpx;height:76rpx;border:1rpx solid #EACDCA;border-radius:14rpx;background:#FCF2F0;color:#A53D36;line-height:1.4; }
-.ticket-map-button::after { border:0; }
-.map-button-label { font-size:26rpx;font-weight:600; }
-.map-button-arrow { margin-left:auto;font-size:32rpx;line-height:1; }
 </style>
