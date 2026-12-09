@@ -94,6 +94,16 @@ class TicketOrderServiceTest {
     private Map<String,Object> create(long buyer,String key) { return tx.execute(s -> service.create(buyer,req(1,key),"127.0.0.1")); }
     private long held() { return number(db.one("SELECT held FROM ticket_product WHERE id=1"),"held"); }
     private String id(Map<String,Object> order) { return string(order,"id"); }
+    @Test void savedModeAppliesToNewOrdersImmediatelyAndNeverConvertsOldTestOrders() {
+        ReflectionTestUtils.setField(service,"simulatedPayment",true);
+        var settings=mock(TicketPaymentSettingsService.class);when(settings.merchantId(anyString())).thenReturn("mch1");when(settings.isSimulated()).thenReturn(true);ReflectionTestUtils.setField(service,"paymentSettings",settings);
+        var test=create(1,"simulation_before_enable");assertEquals(true,test.get("simulatedPayment"));verify(pay,never()).createOrder(any());
+        when(settings.isSimulated()).thenReturn(false);
+        var real=create(1,"real_after_enable");assertEquals(false,real.get("simulatedPayment"));assertEquals(100,number(db.one("SELECT pay_channel_id FROM ticket_order WHERE id=?",id(real)),"payChannelId"));verify(pay,times(1)).createOrder(any());
+        assertEquals(true,service.get(APP,1,id(test)).get("simulatedPayment"));
+        assertThrows(RuntimeException.class,()->tx.execute(t->service.submit(APP,1,id(test),"127.0.0.1")));
+        assertEquals("WAITING",service.get(APP,1,id(test)).get("status"));
+    }
 
     @Test void sameRequestIsIdempotentAndPriceComesFromDatabase() {
         var first=create(1,"request_1234567890"); var again=create(1,"request_1234567890");

@@ -39,7 +39,12 @@ public class TicketPaymentSettingsService implements PayChannelConfigProvider {
             @NotBlank @Pattern(regexp="[1-9][0-9]{5,19}") String merchantId,@NotBlank @Size(max=255) String publicBaseUrl,
             @NotNull @DecimalMin("0") @DecimalMax("100") Double feeRate,
             @Size(max=128) String apiV3Key,@Size(max=32768) String merchantCertificate,
-            @Size(max=32768) String privateKeyContent,@Size(max=160) String publicKeyId,@Size(max=32768) String publicKeyContent) {
+            @Size(max=32768) String privateKeyContent,@Size(max=160) String publicKeyId,@Size(max=32768) String publicKeyContent,
+            Boolean activateRealPayment) {
+        public MerchantUpdate(Long revision,String merchantName,String merchantId,String publicBaseUrl,Double feeRate,
+                String apiV3Key,String merchantCertificate,String privateKeyContent,String publicKeyId,String publicKeyContent) {
+            this(revision,merchantName,merchantId,publicBaseUrl,feeRate,apiV3Key,merchantCertificate,privateKeyContent,publicKeyId,publicKeyContent,false);
+        }
         @Override public String toString(){return "MerchantUpdate[redacted]";}
     }
     public record Connect(@NotNull Long channelId,@NotNull @Min(0) Long revision) { }
@@ -49,6 +54,12 @@ public class TicketPaymentSettingsService implements PayChannelConfigProvider {
     @PostConstruct public void initialize() {
         db.update("CREATE TABLE IF NOT EXISTS ticket_payment_merchant (tenant_id BIGINT NOT NULL PRIMARY KEY,merchant_name VARCHAR(80) NOT NULL DEFAULT '',mch_id VARCHAR(32) NOT NULL DEFAULT '',public_base_url VARCHAR(255) NOT NULL DEFAULT '',fee_rate DOUBLE NOT NULL DEFAULT 0.6,encrypted_config MEDIUMTEXT NOT NULL,revision BIGINT NOT NULL DEFAULT 0,updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)");
         db.update("CREATE TABLE IF NOT EXISTS ticket_payment_binding (tenant_id BIGINT NOT NULL,channel_id BIGINT NOT NULL,pay_app_id BIGINT NOT NULL,pay_channel_id BIGINT NOT NULL,appid VARCHAR(32) NOT NULL,mch_id VARCHAR(32) NOT NULL,created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(tenant_id,channel_id),UNIQUE KEY uk_ticket_pay_channel(tenant_id,pay_channel_id))");
+        db.update("CREATE TABLE IF NOT EXISTS ticket_payment_mode (tenant_id BIGINT NOT NULL PRIMARY KEY,simulated BOOLEAN NOT NULL,updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)");
+    }
+    /** Legacy deployments retain their mode until an administrator explicitly enables real payment. */
+    public boolean isSimulated() {
+        var saved=db.list("SELECT simulated FROM ticket_payment_mode WHERE tenant_id=?",db.tenant());
+        return saved.isEmpty()?simulatedPayment:Boolean.TRUE.equals(saved.get(0).get("simulated"));
     }
     private List<Map<String,Object>> rows(long tenant){return db.list("SELECT * FROM ticket_payment_merchant WHERE tenant_id=?",tenant);}
     private Map<String,Object> profile(long tenant){return db.one("SELECT * FROM ticket_payment_merchant WHERE tenant_id=?",tenant);}
@@ -98,7 +109,7 @@ public class TicketPaymentSettingsService implements PayChannelConfigProvider {
         long tenant=db.tenant();var profiles=rows(tenant);Map<String,Object> row=profiles.isEmpty()?Map.of():profiles.get(0);
         Material value=profiles.isEmpty()?new Material(Objects.toString(legacyMerchantId,""),"","","","",""):material(row,tenant);
         String url=profiles.isEmpty()?Objects.toString(defaultBaseUrl,""):string(row,"publicBaseUrl");
-        Map<String,Object> result=new LinkedHashMap<>();result.put("simulated",simulatedPayment);
+        Map<String,Object> result=new LinkedHashMap<>();result.put("simulated",isSimulated());
         result.put("revision",row.isEmpty()?0:number(row,"revision"));result.put("merchantName",string(row,"merchantName"));
         result.put("merchantId",value.merchantId());result.put("publicBaseUrl",url);result.put("feeRate",row.getOrDefault("feeRate",0.6));
         result.put("apiV3KeyConfigured",!value.apiV3Key().isEmpty());result.put("certificateConfigured",!value.merchantCertificate().isEmpty());
@@ -108,19 +119,35 @@ public class TicketPaymentSettingsService implements PayChannelConfigProvider {
         List<String> missing=blockers(value,url);result.put("blockers",missing);result.put("ready",missing.isEmpty());
         var bindings=db.list("SELECT * FROM ticket_payment_binding WHERE tenant_id=?",tenant);result.put("merchantLocked",!bindings.isEmpty() || (legacyMerchantId!=null && !legacyMerchantId.isBlank()));
         List<Map<String,Object>> programs=db.list("SELECT id,name,appid,pay_app_key,enabled FROM ticket_channel WHERE tenant_id=? ORDER BY id DESC",tenant);
+        List<String> activationBlockers=new ArrayList<>(missing);
+        if(programs.stream().noneMatch(p->Boolean.TRUE.equals(p.get("enabled"))))activationBlockers.add("请先添加并启用小程序");
         for(var program:programs) {
             var binding=bindings.stream().filter(b->number(b,"channelId")==number(program,"id")).findFirst();
+            String problem=programProblem(program,binding.orElse(null),value,url);
             program.remove("payAppKey");program.put("associated",binding.isPresent());
             program.put("paymentStatus",binding.isPresent()?"READY":"UNCONFIGURED");
             if(binding.isPresent()) {
                 long paymentId=number(binding.get(),"payChannelId");program.put("paymentChannelId",paymentId);
-                var configured=channels.getChannel(paymentId);var app=apps.getApp(number(binding.get(),"payAppId"));
-                if(configured==null || app==null || !Integer.valueOf(0).equals(configured.getStatus()) || !Integer.valueOf(0).equals(app.getStatus()))program.put("paymentStatus","DISABLED");
+                if(!problem.isEmpty())program.put("paymentStatus","DISABLED");
                 program.put("orderNotifyUrl",url+"/admin-api/pay/notify/order/"+paymentId);
                 program.put("refundNotifyUrl",url+"/admin-api/pay/notify/refund/"+paymentId);
             }
+            program.put("paymentProblem",problem);
+            if(Boolean.TRUE.equals(program.get("enabled")) && !problem.isEmpty())activationBlockers.add(string(program,"name")+"："+problem);
         }
-        result.put("programs",programs);return result;
+        result.put("programs",programs);result.put("activationBlockers",activationBlockers);result.put("canActivate",activationBlockers.isEmpty());return result;
+    }
+    private String programProblem(Map<String,Object> program,Map<String,Object> binding,Material value,String url) {
+        if(binding==null)return "未关联收款商户";
+        var channel=channels.getChannel(number(binding,"payChannelId"));var app=apps.getApp(number(binding,"payAppId"));
+        if(channel==null || app==null || !Integer.valueOf(0).equals(channel.getStatus()) || !Integer.valueOf(0).equals(app.getStatus()))return "支付应用或渠道未启用";
+        String appid=string(program,"appid");long tenant=db.tenant();
+        if(!Objects.equals(channel.getTenantId(),tenant) || !Objects.equals(channel.getAppId(),app.getId()) || !"wx_lite".equals(channel.getCode())
+                || !("qgq_"+appid).equals(app.getAppKey()) || !string(program,"payAppKey").equals(app.getAppKey())
+                || !appid.equals(string(binding,"appid")) || !value.merchantId().equals(string(binding,"mchId"))
+                || !(channel.getConfig() instanceof WxPayClientConfig wx) || !Objects.equals(wx.getCredentialRef(),tenant)
+                || !appid.equals(wx.getAppId()) || !value.merchantId().equals(wx.getMchId()) || !url.equals(wx.getNotifyBaseUrl()))return "收款关联不匹配，请重新核对";
+        return "";
     }
     @Transactional(rollbackFor=Exception.class)
     public Map<String,Object> save(MerchantUpdate request) {
@@ -142,6 +169,14 @@ public class TicketPaymentSettingsService implements PayChannelConfigProvider {
         db.update("UPDATE ticket_payment_merchant SET merchant_name=?,mch_id=?,public_base_url=?,fee_rate=?,encrypted_config=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE tenant_id=?",
                 request.merchantName().trim(),request.merchantId(),url,request.feeRate(),encrypted,tenant);
         for(var binding:bindings)updateManaged(binding,next,url,request.feeRate());
+        if(Boolean.TRUE.equals(request.activateRealPayment()) || !isSimulated()) {
+            var checked=settings();var missing=(List<?>)checked.get("activationBlockers");
+            require(missing.isEmpty(),"暂不能启用真实支付："+String.join("、",missing.stream().map(Object::toString).toList()));
+        }
+        if(Boolean.TRUE.equals(request.activateRealPayment())) {
+            db.update("INSERT INTO ticket_payment_mode(tenant_id,simulated) SELECT ?,false WHERE NOT EXISTS(SELECT 1 FROM ticket_payment_mode WHERE tenant_id=?)",tenant,tenant);
+            db.update("UPDATE ticket_payment_mode SET simulated=false,updated_at=CURRENT_TIMESTAMP WHERE tenant_id=?",tenant);
+        }
         return settings();
     }
     private WxPayClientConfig managed(Material value,String appid,String url,long tenant) {

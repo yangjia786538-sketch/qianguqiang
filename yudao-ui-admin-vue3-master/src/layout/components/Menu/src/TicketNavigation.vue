@@ -108,6 +108,7 @@ const settings = computed(() => {
     for (const item of routes) {
       if (item.meta?.hidden) continue
       const path = pathResolve(parent, item.path)
+      if (/^\/pay(?:\/|$)/.test(path)) continue
       if (item.children?.length) collect(item.children, path)
       else if (path !== '/tickets' && item.name !== 'TicketWorkbench' && item.meta?.title)
         result.push({ path, label: String(item.meta.title) })

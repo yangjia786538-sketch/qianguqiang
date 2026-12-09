@@ -21,11 +21,11 @@ public class TicketPaymentBinding {
         this.apps=apps; this.channels=channels;
     }
 
-    public boolean isSimulated() { return simulatedPayment; }
+    public boolean isSimulated() { return paymentSettings==null?simulatedPayment:paymentSettings.isSimulated(); }
 
     public String resolve(String appid, String priorKey, boolean enabled) {
         // Preserve the real association so turning simulation off restores the usual validation.
-        if(simulatedPayment) return priorKey!=null && !priorKey.isBlank() ? priorKey : "qgq_"+appid;
+        if(isSimulated()) return priorKey!=null && !priorKey.isBlank() ? priorKey : "qgq_"+appid;
         String merchantId=paymentSettings==null?this.merchantId:paymentSettings.merchantId(this.merchantId);
         Set<String> matches=new LinkedHashSet<>();
         if(merchantId!=null && !merchantId.isBlank()) {

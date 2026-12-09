@@ -7,6 +7,7 @@ export interface PaymentProgram {
   enabled: boolean
   associated: boolean
   paymentStatus: 'READY' | 'UNCONFIGURED' | 'DISABLED'
+  paymentProblem?: string
   orderNotifyUrl?: string
   refundNotifyUrl?: string
 }
@@ -27,6 +28,8 @@ export interface PaymentSettings {
   certificateExpiresAt: string | null
   ready: boolean
   blockers: string[]
+  canActivate: boolean
+  activationBlockers: string[]
   programs: PaymentProgram[]
 }
 export interface MerchantUpdate {
@@ -40,6 +43,7 @@ export interface MerchantUpdate {
   privateKeyContent: string
   publicKeyId: string
   publicKeyContent: string
+  activateRealPayment?: boolean
 }
 export const getPaymentSettings = () =>
   request.get<PaymentSettings>({ url: '/ticket/payment/settings' })

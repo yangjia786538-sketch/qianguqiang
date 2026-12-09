@@ -160,7 +160,7 @@
             <view class="ticket-row-left">
               <view class="ticket-title-line">
                 <text v-if="item.meta.seat" class="seat-badge" :class="item.meta.isGold ? 'gold' : 'vip'">{{ item.meta.seat }}</text>
-                <text class="ticket-name">{{ item.meta.title }}</text>
+                <text class="ticket-name" :class="{ 'with-seat': item.meta.seat }">{{ item.meta.title }}</text>
                 <text v-if="item.option.available <= 5" class="ticket-stock">仅剩{{ item.option.available }}{{ item.option.product.unit || '张' }}</text>
               </view>
               <text v-if="item.subtitle" class="ticket-sub">{{ item.subtitle }}</text>
@@ -1114,35 +1114,40 @@ button::after {
 
 .ticket-title-line {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 10rpx;
 }
 
 .seat-badge {
   flex-shrink: 0;
-  padding: 4rpx 12rpx;
+  padding: 5rpx 14rpx;
   border-radius: 8rpx;
-  font-size: 20rpx;
-  font-weight: 500;
+  font-size: 28rpx;
+  font-weight: 700;
   line-height: 1.35;
 }
 
 .seat-badge.vip {
-  background: #F7EFEF;
-  color: #9A2A2A;
+  background: #9A2A2A;
+  color: #FFFFFF;
 }
 
 .seat-badge.gold {
-  background: linear-gradient(135deg, #F6E9D2 0%, #ECD7B2 100%);
-  color: #7D541E;
+  background: #81521E;
+  color: #FFFFFF;
 }
 
 .ticket-name {
-  font-size: 28rpx;
-  font-weight: 600;
+  font-size: 34rpx;
+  font-weight: 700;
   color: #1F1D1A;
-  line-height: 1.35;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ticket-name.with-seat {
+  font-size: 30rpx;
 }
 
 .ticket-stock {

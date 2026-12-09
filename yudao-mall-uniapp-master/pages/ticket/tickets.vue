@@ -41,7 +41,10 @@
           <view class="price-wrap">
             <text v-if="startingPrice(p) != null" class="ticket-price"><text class="currency">¥</text>{{ money(startingPrice(p)) }}<text class="price-unit">{{ p.scheduled ? ' 起' : ' /' + (p.unit || '张') }}</text></text>
             <text v-else class="unavailable">暂未开放排期</text>
-            <text v-if="p.salesText" class="ticket-sales">已售 {{ p.salesText }}</text>
+            <view v-if="p.salesText" class="ticket-sales">
+              <text>已售</text>
+              <text class="sales-quantity">{{ p.salesText }}</text>
+            </view>
           </view>
           <button class="reserve-ticket" :disabled="!canBuy(p)" @tap.stop="choose(p)">{{ canBuy(p) ? '选票预订' : '暂不可订' }}</button>
         </view>
@@ -232,10 +235,22 @@ onShow(load); onPullDownRefresh(load);
 }
 
 .ticket-sales {
-  color: #86909C;
-  font-size: 22rpx;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6rpx;
+  padding: 4rpx 10rpx;
+  border-radius: 8rpx;
+  background: #F8ECE8;
+  color: #754438;
+  font-size: 26rpx;
+  font-weight: 500;
   line-height: 1.4;
   white-space: nowrap;
+}
+
+.sales-quantity {
+  color: #A82424;
+  font-weight: 700;
 }
 
 .ticket-price {

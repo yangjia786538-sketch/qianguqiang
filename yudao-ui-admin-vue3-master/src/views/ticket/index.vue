@@ -96,7 +96,10 @@
       </div>
       <el-tabs v-model="tab">
         <el-tab-pane v-if="canPaymentConfigure" label="微信支付" name="payments"
-          ><TicketPaymentSettings v-if="tab === 'payments'" ref="paymentSettingsRef"
+          ><TicketPaymentSettings
+            v-if="tab === 'payments'"
+            ref="paymentSettingsRef"
+            @mode-change="onPaymentModeChange"
         /></el-tab-pane>
         <el-tab-pane v-if="isOverview" label="我的小程序" name="channels">
           <div class="apps-toolbar"
@@ -866,6 +869,11 @@ async function saveWechat() {
 const simulatedPayment = ref(false)
 const paymentModeLoaded = ref(false)
 const paymentModeError = ref('')
+function onPaymentModeChange(simulated: boolean) {
+  simulatedPayment.value = simulated
+  paymentModeLoaded.value = true
+  paymentModeError.value = ''
+}
 async function loadPaymentMode() {
   paymentModeError.value = ''
   try {

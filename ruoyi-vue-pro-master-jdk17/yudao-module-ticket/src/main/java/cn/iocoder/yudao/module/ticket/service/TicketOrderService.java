@@ -26,6 +26,7 @@ public class TicketOrderService {
     @Value("${qgq.ticket.merchant-id:}") private String merchantId;
     @Value("${qgq.ticket.simulated-payment:false}") private boolean simulatedPayment;
     @org.springframework.beans.factory.annotation.Autowired(required=false) private TicketPaymentSettingsService paymentSettings;
+    private boolean simulationEnabled() { return paymentSettings==null?simulatedPayment:paymentSettings.isSimulated(); }
     @Value("${qgq.ticket.completion-after-minutes:120}") private int completionAfterMinutes=120;
     static final String PUBLIC_COLUMNS="id,channel_id,product_name,session_label,quantity,amount,status,pickup_type,pickup_suffix,picked_up,created_at,expires_at,paid_at,simulated_payment,schedule_id,performance_date,session_time,unit,adult_count,discount_count,eligibility,experience,refund_enabled,refund_before_minutes,refund_fee_bps,refund_rule_text,refund_status,refund_id,refund_amount,channel_name,guest_name_masked,guest_mobile_masked,guest_id_masked";
     public record PaymentResult(Integer status,String displayContent,boolean simulated) {}
@@ -83,6 +84,7 @@ public class TicketOrderService {
         var inventory=scheduled?slot:product;
         require(number(inventory,"stock")-number(inventory,"held")-number(inventory,"sold")>=r.quantity(),"余票不足");
         String payAppKey=string(channel,"payAppKey");
+        boolean simulatedPayment=simulationEnabled();
         long payChannelId=simulatedPayment ? 0 : paymentChannel(payAppKey,r.appid());
         int amount=Math.toIntExact(Math.multiplyExact(number(inventory,"price"),r.quantity()));
         LocalDateTime expires=current.plusMinutes(15);
@@ -133,7 +135,7 @@ public class TicketOrderService {
         var order=lock(id);
         require(number(order,"identityId")==buyer && number(order,"channelId")==number(who,"channelId"),"订单不存在或不可访问");
         if(isSimulated(order)) {
-            require(simulatedPayment,"模拟支付已关闭，这笔测试订单不能用于正式付款");
+            require(simulationEnabled(),"模拟支付已关闭，这笔测试订单不能用于正式付款");
             if("PAID".equals(order.get("status"))) return new PaymentResult(10,null,true);
             require("WAITING".equals(order.get("status")),"此订单不能再次支付");
             require(((Timestamp)order.get("expiresAt")).toLocalDateTime().isAfter(TicketScheduleService.now()),"订单已过支付期限，请刷新订单");
@@ -215,7 +217,7 @@ public class TicketOrderService {
     @Transactional(rollbackFor=Exception.class)
     public void pickup(String id, long operator) {
         var order=lock(id);
-        require(!isSimulated(order) || simulatedPayment,"模拟订单仅能在模拟支付模式下测试取票");
+        require(!isSimulated(order) || simulationEnabled(),"模拟订单仅能在模拟支付模式下测试取票");
         require("PAID".equals(order.get("status")),"仅已付款且未退款的订单可取票");
         require(!Boolean.TRUE.equals(order.get("pickedUp")),"此订单已取票，请勿重复交票");
         require(Set.of("NONE","REJECTED").contains(string(order,"refundStatus")),"此订单正在处理退款或已经退款，不能交票");

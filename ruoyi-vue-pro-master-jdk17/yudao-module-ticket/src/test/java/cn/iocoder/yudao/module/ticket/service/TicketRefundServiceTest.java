@@ -52,6 +52,11 @@ class TicketRefundServiceTest {
   assertEquals("REFUNDED",order(id).get("status"));assertEquals("historic terms",order(id).get("refundRuleText"));
   assertEquals(0,number(db.one("SELECT fee FROM ticket_refund WHERE id=?",refund),"fee"));
  }
+ @Test void savedRealPaymentModeImmediatelyBlocksHistoricalSimulatedRefunds(){
+  String id=paid();var settings=mock(TicketPaymentSettingsService.class);when(settings.isSimulated()).thenReturn(false);ReflectionTestUtils.setField(refunds,"paymentSettings",settings);
+  assertEquals(false,refunds.lookup(id,null).get("canRefund"));assertThrows(RuntimeException.class,()->refunds.manual(id,1,12000,"verified",99,"ip"));
+  assertEquals("PAID",order(id).get("status"));verifyNoInteractions(gateway);
+ }
  @Test void oldProgramAndProductRulesDoNotAffectCustomerSupportRefunds(){
   rule(false,300);
   db.update("INSERT INTO ticket_refund_rule(tenant_id,channel_id,product_id,enabled,before_minutes,fee_bps,note) VALUES(1,1,1,false,500,1000,'legacy restriction')");

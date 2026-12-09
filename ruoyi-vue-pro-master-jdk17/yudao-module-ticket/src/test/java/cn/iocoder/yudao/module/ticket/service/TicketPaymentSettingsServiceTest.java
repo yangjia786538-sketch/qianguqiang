@@ -24,6 +24,8 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.math.BigInteger;
 import java.nio.file.*;
@@ -44,6 +46,7 @@ class TicketPaymentSettingsServiceTest {
     PayAppService apps;PayChannelService channels;
     Map<Long,PayAppDO> payApps;Map<Long,PayChannelDO> payChannels;AtomicLong sequence;
     long first,second;
+    TransactionTemplate tx;
     static String pem(String label,byte[] bytes){return "-----BEGIN "+label+"-----\n"+Base64.getMimeEncoder(64,new byte[]{'\n'}).encodeToString(bytes)+"\n-----END "+label+"-----";}
     static String cert(KeyPair keys,Instant from,Instant until) throws Exception {
         var subject=new X500Name("CN="+MCH);
@@ -59,6 +62,7 @@ class TicketPaymentSettingsServiceTest {
         TenantContextHolder.setTenantId(1L);
         var ds=new JdbcDataSource();ds.setURL("jdbc:h2:mem:"+UUID.randomUUID()+";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");new ResourceDatabasePopulator(new ClassPathResource("qgq-ticket.sql")).execute(ds);
         db=new TicketStore(new JdbcTemplate(ds));ReflectionTestUtils.setField(db,"platformTenant",1L);
+        tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
         crypto=new TicketPaymentCrypto(db);ReflectionTestUtils.setField(crypto,"keyFile",temporary.resolve("payment.key").toString());
         apps=mock(PayAppService.class);channels=mock(PayChannelService.class);json=new ObjectMapper();payApps=new HashMap<>();payChannels=new HashMap<>();sequence=new AtomicLong(100);
         when(apps.getAppList()).thenAnswer(i->new ArrayList<>(payApps.values()));
@@ -79,6 +83,9 @@ class TicketPaymentSettingsServiceTest {
         return new TicketPaymentSettingsService.MerchantUpdate(revision,"统一商户",MCH,BASE,0.6,api,cert,key,"PUB_KEY_ID_12345678",pub);
     }
     Map<String,Object> ready(){return service.save(update(0,API_KEY,certificate,privateKey,publicKey));}
+    Map<String,Object> activate(long revision) {
+        return tx.execute(t->service.save(new TicketPaymentSettingsService.MerchantUpdate(revision,"统一商户",MCH,BASE,0.6,"","","","","",true)));
+    }
     PayChannelDO associated(long program){var row=db.one("SELECT pay_channel_id FROM ticket_payment_binding WHERE tenant_id=1 AND channel_id=?",program);return payChannels.get(number(row,"payChannelId"));}
     @Test void emptyConfigurationIsSafeAndDoesNotCreateAMasterKey() {
         var result=service.settings();assertFalse((Boolean)result.get("ready"));assertTrue((Boolean)result.get("simulated"));assertFalse(Files.exists(temporary.resolve("payment.key")));verifyNoInteractions(apps,channels);
@@ -167,5 +174,36 @@ class TicketPaymentSettingsServiceTest {
         String sanitized=cn.iocoder.yudao.framework.apilog.core.filter.ApiAccessLogFilter.sanitizeJson(payload,annotation.sanitizeKeys());
         assertFalse(sanitized.contains(API_KEY));assertFalse(sanitized.contains("BEGIN PRIVATE KEY"));assertFalse(sanitized.contains("BEGIN CERTIFICATE"));
         assertTrue(sanitized.contains("merchantName"));
+    }
+    @Test void explicitActivationIsPersistentAndSurvivesAnOldSimulationEnvironmentFlag() {
+        ready();service.connect(new TicketPaymentSettingsService.Connect(first,1L));service.connect(new TicketPaymentSettingsService.Connect(second,1L));
+        assertTrue((Boolean)service.settings().get("canActivate"));assertTrue(service.isSimulated());
+        assertFalse((Boolean)activate(1).get("simulated"));
+        var restarted=new TicketPaymentSettingsService(db,crypto,apps,channels,json);ReflectionTestUtils.setField(restarted,"simulatedPayment",true);restarted.initialize();
+        assertFalse(restarted.isSimulated());assertFalse((Boolean)restarted.settings().get("simulated"));
+        assertFalse((Boolean)restarted.save(update(2,"","","","")).get("simulated"));
+    }
+    @Test void activationWithAnUnassociatedEnabledProgramRollsBackAndNamesTheMissingProgram() {
+        ready();service.connect(new TicketPaymentSettingsService.Connect(first,1L));
+        var state=service.settings();assertFalse((Boolean)state.get("canActivate"));assertTrue(state.get("activationBlockers").toString().contains("第二小程序"));
+        assertThrows(RuntimeException.class,()->activate(1));assertTrue(service.isSimulated());
+        assertEquals(1L,number(db.one("SELECT revision FROM ticket_payment_merchant WHERE tenant_id=1"),"revision"));
+        assertTrue(db.list("SELECT * FROM ticket_payment_mode").isEmpty());
+    }
+    @Test void disabledUnassociatedProgramsDoNotBlockActivationButDisabledPaymentChannelsDo() {
+        ready();service.connect(new TicketPaymentSettingsService.Connect(first,1L));db.update("UPDATE ticket_channel SET enabled=false WHERE id=?",second);
+        associated(first).setStatus(1);assertFalse((Boolean)service.settings().get("canActivate"));assertThrows(RuntimeException.class,()->activate(1));assertTrue(service.isSimulated());
+        associated(first).setStatus(0);assertFalse((Boolean)activate(1).get("simulated"));
+    }
+    @Test void activationRejectsChangedMerchantLinksAndStaleRevisions() {
+        ready();service.connect(new TicketPaymentSettingsService.Connect(first,1L));service.connect(new TicketPaymentSettingsService.Connect(second,1L));
+        assertThrows(RuntimeException.class,()->activate(0));assertTrue(service.isSimulated());
+        db.update("UPDATE ticket_channel SET pay_app_key='another_app' WHERE id=?",second);
+        assertFalse((Boolean)service.settings().get("canActivate"));assertThrows(RuntimeException.class,()->activate(1));assertTrue(service.isSimulated());
+    }
+    @Test void incompleteCredentialsAndNoEnabledProgramsCannotEnableRealPayment() {
+        service.save(update(0,"","","",""));assertThrows(RuntimeException.class,()->activate(1));assertTrue(service.isSimulated());
+        service.save(update(1,API_KEY,certificate,privateKey,publicKey));db.update("UPDATE ticket_channel SET enabled=false WHERE tenant_id=1");
+        assertThrows(RuntimeException.class,()->activate(2));assertTrue(service.isSimulated());
     }
 }

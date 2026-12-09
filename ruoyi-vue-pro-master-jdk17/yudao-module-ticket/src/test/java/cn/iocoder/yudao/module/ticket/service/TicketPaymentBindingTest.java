@@ -38,6 +38,15 @@ class TicketPaymentBindingTest {
         ReflectionTestUtils.setField(binding,"simulatedPayment",false);
         assertThrows(RuntimeException.class,() -> binding.resolve(APP,"old-key",true));
     }
+    @Test void runtimeModeUsesTheSavedPaymentSettingWithoutRestartingTheBindingService() {
+        ReflectionTestUtils.setField(binding,"simulatedPayment",true);
+        var settings=mock(TicketPaymentSettingsService.class);ReflectionTestUtils.setField(binding,"paymentSettings",settings);
+        when(settings.isSimulated()).thenReturn(true);assertTrue(binding.isSimulated());
+        when(settings.isSimulated()).thenReturn(false);assertFalse(binding.isSimulated());
+        when(settings.merchantId(anyString())).thenReturn("unified-mch");
+        when(channels.getChannelListByAppIds(any())).thenReturn(List.of(channel(1,APP,"unified-mch")));
+        assertEquals("old-key",binding.resolve(APP,null,true));
+    }
     private PayChannelDO channel(long appId,String wxAppid,String merchant) {
         var config=new WxPayClientConfig();
         config.setAppId(wxAppid); config.setMchId(merchant);

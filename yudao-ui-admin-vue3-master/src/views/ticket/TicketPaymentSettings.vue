@@ -1,10 +1,10 @@
 <template>
   <section v-loading="loading" class="payment-settings">
     <div class="heading"
-      ><div><h2>微信支付</h2><p>配置统一收款商户，每个小程序单独关联。</p></div
+      ><div><h2>微信支付</h2><p>统一配置收款商户，在此保存并启用真实支付。</p></div
       ><div class="heading-actions"
         ><el-tag v-if="state" :type="state.simulated ? 'warning' : 'success'">{{
-          state.simulated ? '当前模拟支付' : '当前真实支付'
+          state.simulated ? '模拟支付' : '真实支付已启用'
         }}</el-tag
         ><el-button :disabled="busy || dirty" @click="check">检查配置</el-button></div
       ></div
@@ -27,7 +27,7 @@
             >参数获取说明 ↗</el-link
           ></div
         >
-        <el-form label-position="top" :disabled="busy || !canEdit" @submit.prevent="save">
+        <el-form label-position="top" :disabled="busy || !canEdit" @submit.prevent="save(false)">
           <div class="form-grid">
             <el-form-item label="商户名称" required
               ><el-input
@@ -46,7 +46,7 @@
               ></el-form-item
             >
             <el-form-item label="后台HTTPS域名" required
-              ><el-input v-model="form.publicBaseUrl" placeholder="https://admin.aigpt.cfd" /><small
+              ><el-input v-model="form.publicBaseUrl" placeholder="https://admin.xaygn.cn" /><small
                 >系统据此生成支付及退款回调地址。</small
               ></el-form-item
             >
@@ -114,29 +114,14 @@
               ><small v-else>选择证书后，保存时自动识别序列号并校验私钥。</small></div
             >
           </div>
-          <div class="form-footer"
-            ><div
-              ><span v-if="state.simulated">保存资料不会开启真实扣款。</span
-              ><span v-else>修改后会用于该商户下已关联小程序的支付与退款。</span
-              ><small>文件仅提交至本系统加密保存，不进入公开图片文件库。</small></div
-            ><div
-              ><el-button :disabled="!dirty || busy" @click="restore">恢复已保存</el-button
-              ><el-button
-                v-if="canEdit"
-                type="primary"
-                :loading="saving"
-                :disabled="!dirty || busy"
-                @click="save"
-                >保存配置</el-button
-              ></div
-            ></div
-          >
         </el-form>
         <div class="readiness" :class="{ ready: state.ready }"
           ><strong>{{ state.ready ? '本地配置检查通过' : '待补齐' }}</strong
           ><span>{{
             state.ready
-              ? '证书格式及配对已校验；真实支付仍需微信侧授权绑定及联调。'
+              ? state.simulated
+                ? '证书及私钥检查通过。完成下方小程序关联后，即可保存并启用。'
+                : '配置检查通过，当前已启用真实支付。'
               : state.blockers.join('、')
           }}</span></div
         >
@@ -177,12 +162,14 @@
                 "
                 >{{
                   row.paymentStatus === 'READY'
-                    ? '已关联 · 待联调'
+                    ? '已关联'
                     : row.paymentStatus === 'DISABLED'
-                      ? '支付渠道已停用'
+                      ? '需检查关联'
                       : '未关联'
                 }}</el-tag
-              ></template
+              ><small v-if="row.associated && row.paymentProblem" class="program-problem">{{
+                row.paymentProblem
+              }}</small></template
             ></el-table-column
           ><el-table-column label="操作" width="130" align="right"
             ><template #default="{ row }"
@@ -209,6 +196,35 @@
           class="pagination"
         />
       </div>
+      <div class="form-footer payment-actions">
+        <div class="activation-summary">
+          <strong>{{ state.simulated ? '启用真实支付' : '正在使用真实支付' }}</strong>
+          <small v-if="!state.simulated">保存后更新当前收款配置，历史订单保留原支付方式。</small>
+          <small v-else-if="dirty">保存时将校验商户资料和已启用小程序的收款关联。</small>
+          <small v-else-if="state.canActivate">资料与收款关联已齐全，可直接启用。</small>
+          <small v-else class="activation-blockers"
+            >需完成：{{ (state.activationBlockers || state.blockers).join('、') }}</small
+          >
+        </div>
+        <div v-if="canEdit" class="action-buttons">
+          <el-button v-if="dirty" :disabled="busy" @click="restore">撤销修改</el-button>
+          <el-button
+            v-if="state.simulated"
+            :loading="saving"
+            :disabled="!dirty || busy"
+            @click="save(false)"
+            >仅保存配置</el-button
+          >
+          <el-button
+            type="primary"
+            :loading="saving"
+            :disabled="busy || (state.simulated ? !dirty && !state.canActivate : !dirty)"
+            @click="save(state.simulated)"
+          >
+            {{ state.simulated ? '保存并启用真实支付' : '保存修改' }}
+          </el-button>
+        </div>
+      </div>
     </template>
     <el-dialog v-model="callbacksOpen" title="支付与退款回调" width="680px" destroy-on-close
       ><template v-if="callbackProgram"
@@ -233,6 +249,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { checkPermi } from '@/utils/permission'
 import * as api from '@/api/ticket/payment'
 import TicketPaymentFile from './TicketPaymentFile.vue'
+const emit = defineEmits<{ 'mode-change': [simulated: boolean] }>()
 const state = ref<api.PaymentSettings>()
 const loading = ref(false),
   saving = ref(false),
@@ -278,7 +295,9 @@ function clearSecrets() {
   form.publicKeyContent = ''
 }
 function accept(data: api.PaymentSettings) {
+  const modeChanged = state.value?.simulated !== data.simulated
   state.value = data
+  if (modeChanged) emit('mode-change', data.simulated)
   Object.assign(form, {
     revision: data.revision,
     merchantName: data.merchantName,
@@ -327,21 +346,38 @@ function validateForm() {
     return '请完整填写微信支付公钥ID'
   return ''
 }
-async function save() {
+async function save(activateRealPayment = false) {
   if (busy.value || !canEdit.value) return
   error.value = validateForm()
   if (error.value) return
   saving.value = true
   try {
+    const activate = activateRealPayment === true && state.value?.simulated === true
+    if (activate) {
+      try {
+        await ElMessageBox.confirm(
+          '启用后，所有已启用小程序的新订单将通过微信真实付款。历史测试订单保持测试状态。请确认已在微信商户平台完成对应AppID的授权绑定。',
+          '启用真实支付',
+          { confirmButtonText: '确认启用真实支付', cancelButtonText: '继续检查', type: 'warning' }
+        )
+      } catch {
+        return
+      }
+    }
     accept(
       await api.savePaymentMerchant({
         ...form,
         merchantName: form.merchantName.trim(),
         merchantId: form.merchantId.trim(),
-        publicBaseUrl: form.publicBaseUrl.trim()
+        publicBaseUrl: form.publicBaseUrl.trim(),
+        activateRealPayment: activate
       })
     )
-    ElMessage.success('支付配置已加密保存')
+    if (activate && state.value?.simulated) {
+      error.value = '配置已保存，真实支付尚未启用，请刷新后检查启用状态'
+    } else {
+      ElMessage.success(activate ? '真实支付已启用，小程序重新进入后生效' : '支付配置已保存')
+    }
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : '保存失败，请重新加载后核对配置再试'
   } finally {
@@ -464,6 +500,35 @@ onMounted(load)
 }
 .program-panel {
   margin-top: 18px;
+}
+.payment-actions {
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding: 18px 22px;
+  border: 1px solid #d8e9e1;
+  border-radius: 12px;
+  background: #f6fbf8;
+}
+.activation-summary {
+  flex: 1;
+  min-width: 0;
+}
+.activation-summary strong {
+  font-size: 14px;
+}
+.activation-blockers,
+.program-problem {
+  color: #a86925;
+}
+.program-problem {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.action-buttons {
+  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 .panel-heading {
   margin-bottom: 18px;

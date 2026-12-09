@@ -24,6 +24,8 @@ public class TicketRefundService {
     private final PayOrderService orders;
     private final PayAppService apps;
     @Value("${qgq.ticket.simulated-payment:false}") private boolean simulation;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private TicketPaymentSettingsService paymentSettings;
+    private boolean simulationEnabled() { return paymentSettings==null?simulation:paymentSettings.isSimulated(); }
     public TicketRefundService(TicketStore db,PlatformTransactionManager manager,PayRefundService payments,
             PayRefundMapper refundMapper,PayOrderService orders,PayAppService apps) {
         this.db=db; this.tx=new TransactionTemplate(manager); this.payments=payments;
@@ -43,7 +45,7 @@ public class TicketRefundService {
         if(!"PAID".equals(o.get("status"))) return "仅已付款订单可退款";
         if(Boolean.TRUE.equals(o.get("pickedUp"))) return "已取票，请联系客服核实";
         if(!"NONE".equals(o.get("refundStatus"))) return "此订单已有退款记录，请查看处理结果";
-        if(Boolean.TRUE.equals(o.get("simulatedPayment")) && !simulation) return "模拟退款仅能在测试环境处理";
+        if(Boolean.TRUE.equals(o.get("simulatedPayment")) && !simulationEnabled()) return "模拟退款仅能在测试环境处理";
         if(refundAmount(o)<=0) return "订单无可退金额";
         return "";
     }
@@ -144,7 +146,7 @@ public class TicketRefundService {
             var r=db.one("SELECT * FROM ticket_refund WHERE tenant_id=? AND id=? FOR UPDATE",db.tenant(),id);
             require("APPLIED".equals(r.get("status")),"该申请已审核，请刷新列表");
             require("PAID".equals(o.get("status")) && !Boolean.TRUE.equals(o.get("pickedUp")),"订单状态已改变，无法审核退款");
-            require(!Boolean.TRUE.equals(r.get("simulatedPayment")) || simulation,"测试退款不能在正式环境处理");
+            require(!Boolean.TRUE.equals(r.get("simulatedPayment")) || simulationEnabled(),"测试退款不能在正式环境处理");
             String state=approve?"PROCESSING":"REJECTED";
             db.update("UPDATE ticket_refund SET status=?,review_note=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP WHERE tenant_id=? AND id=?",state,Objects.toString(note,""),operator,db.tenant(),id);
             db.update("UPDATE ticket_order SET refund_status=? WHERE tenant_id=? AND id=?",state,db.tenant(),string(o,"id"));
@@ -166,7 +168,7 @@ public class TicketRefundService {
     public void dispatch(String id,String ip) {
         var r=db.one("SELECT * FROM ticket_refund WHERE tenant_id=? AND id=?",db.tenant(),id);
         if(!"PROCESSING".equals(r.get("status"))) return;
-        if(Boolean.TRUE.equals(r.get("simulatedPayment"))) { require(simulation,"模拟退款仅供测试"); settle(id,null,true,"");return; }
+        if(Boolean.TRUE.equals(r.get("simulatedPayment"))) { require(simulationEnabled(),"模拟退款仅供测试"); settle(id,null,true,"");return; }
         var o=db.one("SELECT * FROM ticket_order WHERE tenant_id=? AND id=?",db.tenant(),string(r,"orderId"));
         try {
             var payment=orders.getOrder(number(o,"payOrderId"));
