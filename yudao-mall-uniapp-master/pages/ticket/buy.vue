@@ -6,7 +6,7 @@
 
     <view v-if="error" class="empty-state">
       <text class="empty-text">{{ error }}</text>
-      <button class="retry-button" @tap="load">重新加载</button>
+      <button class="retry-button" @tap="load()">重新加载</button>
     </view>
     <view v-else-if="!product" class="empty-state">
       <text class="empty-text">正在加载门票…</text>
@@ -27,12 +27,9 @@
 
       <!-- 1. Product Header Card -->
       <view class="product-card">
-        <image
-          class="product-image"
-          :src="coverFailed || !product.coverUrl ? '/static/ticket/art/changan-hero-v1.jpg' : product.coverUrl"
-          mode="aspectFill"
-          @error="coverFailed = true"
-        />
+        <view class="product-image">
+          <TicketCover :src="product.coverUrl" :banner="banner" mode="aspectFill" />
+        </view>
         <view class="product-info">
           <view class="product-title-row">
             <text class="product-title">{{ title }}</text>
@@ -106,9 +103,9 @@
           </view>
           <view v-if="calendarError" class="inline-error">
             <text>{{ calendarError }}</text>
-            <text class="inline-retry" @tap="refresh">重新加载</text>
+            <text class="inline-retry" @tap="load()">重新加载</text>
           </view>
-          <view v-if="loading" class="loading-note">正在读取场次与价格…</view>
+          <view v-if="loading && !slots.length" class="loading-note">正在读取场次与价格…</view>
 
           <view class="block-heading session-heading">
             <text class="heading-text">选择场次</text>
@@ -205,7 +202,7 @@
             <text v-if="total == null" class="checkout-placeholder">请先选择票档</text>
             <text v-else class="checkout-price"><text class="checkout-symbol">¥</text>{{ displayPrice(total) }}</text>
           </view>
-          <button class="next-button" :class="{ pending: !chosen }" :disabled="loading" @tap="goConfirm">
+          <button class="next-button" :class="{ pending: !chosen }" :disabled="opening || loading || !!calendarError" :loading="opening" @tap="goConfirm">
             <text>下一步，填取票人</text>
             <text class="next-arrow">›</text>
           </button>
@@ -253,9 +250,11 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
+import { usePriceRefresh, usePageReads } from '@/ticket/price-refresh';
 import TicketIcon from '@/ticket/TicketIcon.vue';
+import TicketCover from '@/ticket/TicketCover.vue';
 import NoticeSheet from '@/ticket/NoticeSheet.vue';
-import { loadCatalog, loadCalendar, showError } from '@/ticket/api';
+import { loadCatalog, loadCalendar, loadCalendars, showError } from '@/ticket/api';
 import { relatedCatalogProducts } from '@/ticket/catalog';
 import { productMapImages } from '@/ticket/product-maps';
 import {
@@ -270,7 +269,7 @@ import {
 } from '@/ticket/booking';
 
 const quantity = ref(1);
-const coverFailed = ref(false);
+const banner = ref('');
 const product = ref(null);
 const variants = ref([]);
 const slots = ref([]);
@@ -291,7 +290,6 @@ const simulatedPayment = ref(false);
 let entryId = '';
 let incomingSlot = '';
 let incomingMonth = '';
-let requestId = 0;
 
 const title = computed(() => baseProductTitle(product.value));
 const mapImages = computed(() => productMapImages(product.value));
@@ -299,18 +297,31 @@ const lastMonth = computed(() => (today.value ? String(Number(today.value.slice(
 
 const usable = s => s.available > 0 && s.saleEndAt > serverTime.value && s.performanceDate >= today.value;
 
-const times = computed(() => [
-  ...new Set(slots.value.filter(s => s.performanceDate === selectedDate.value && usable(s)).map(s => s.sessionTime)),
-].sort());
+// Index once per refresh, instead of scanning the entire month for each date and ticket.
+const byDate = computed(() => {
+  const dates = new Map();
+  for (const slot of slots.value) {
+    if (!usable(slot)) continue;
+    let day = dates.get(slot.performanceDate);
+    if (!day) {
+      day = { minPrice: slot.price, sessions: new Map() };
+      dates.set(slot.performanceDate, day);
+    }
+    day.minPrice = Math.min(day.minPrice, slot.price);
+    if (!day.sessions.has(slot.sessionTime)) day.sessions.set(slot.sessionTime, new Map());
+    day.sessions.get(slot.sessionTime).set(slot.productId, slot);
+  }
+  return dates;
+});
+const daySessions = computed(() => byDate.value.get(selectedDate.value)?.sessions);
+const times = computed(() => Array.from(daySessions.value?.keys() || []).sort());
 
 const options = computed(() =>
   variants.value.flatMap(p => {
     if (!p.scheduled) {
       return Number(p.available) > 0 ? [{ product: p, available: Number(p.available), price: p.price, slot: null }] : [];
     }
-    const slot = slots.value.find(
-      s => s.productId === p.id && s.performanceDate === selectedDate.value && s.sessionTime === selectedTime.value && usable(s),
-    );
+    const slot = daySessions.value?.get(selectedTime.value)?.get(p.id);
     return slot ? [{ product: p, available: Number(slot.available), price: slot.price, slot }] : [];
   }),
 );
@@ -363,8 +374,8 @@ const calendarDays = computed(() => {
     ...Array.from({ length: offset }, () => ({ date: '', available: false })),
     ...Array.from({ length: new Date(year, m, 0).getDate() }, (_, i) => {
       const date = month.value + '-' + String(i + 1).padStart(2, '0');
-      const rows = slots.value.filter(s => s.performanceDate === date && usable(s));
-      return { date, available: rows.length > 0, price: rows.length ? Math.min(...rows.map(s => s.price)) : null };
+      const day = byDate.value.get(date);
+      return { date, available: !!day, price: day?.minPrice ?? null };
     }),
   ];
 });
@@ -385,28 +396,76 @@ function previewTicketMap(key) {
   });
 }
 
-onLoad(async ({ id, scheduleId, month: requestedMonth }) => {
+onLoad(({ id, scheduleId, month: requestedMonth }) => {
   entryId = id;
   incomingSlot = scheduleId || '';
   incomingMonth = requestedMonth || '';
-  await load();
 });
 
+const reads = usePageReads(() => { loading.value = false; });
+const opening = ref(false);
+
+// New servers advertise their limit. Older servers keep the bounded single-ticket path.
+async function readSlots(items, requestedMonth, batchSize, scope) {
+  const ids = items.filter(p => p.scheduled).map(p => p.id);
+  const limit = Number.isInteger(batchSize) && batchSize > 1 ? Math.min(40, batchSize) : 1;
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += limit) chunks.push(ids.slice(i, i + limit));
+  const results = [];
+  let index = 0;
+  async function worker() {
+    while (!scope.cancelled && index < chunks.length) {
+      const i = index++;
+      const chunk = chunks[i];
+      const single = chunk.length === 1;
+      const result = single
+        ? await loadCalendar(chunk[0], requestedMonth, scope)
+        : await loadCalendars(chunk, requestedMonth, scope);
+      if (scope.cancelled) return;
+      const rows = single ? result.rows.map(row => ({ ...row, productId: chunk[0] })) : result.rows;
+      if (!rows.every(row => chunk.includes(row.productId))) throw new Error('场次信息有变，请刷新');
+      results[i] = { rows, today: result.today, serverTime: result.serverTime };
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, chunks.length) }, worker));
+  return results;
+}
+
+usePriceRefresh(load, 120000);
+
 async function load() {
+  if (loading.value) return;
+  const scope = reads.start();
+  loading.value = true;
+  const previous = chosen.value;
+  let readingCalendar = false;
   try {
     error.value = '';
-    const c = await loadCatalog();
+    calendarError.value = '';
+    const c = await loadCatalog(scope);
+    if (scope.cancelled) return;
     const found = c.products.find(p => String(p.id) === String(entryId));
     if (!found) throw new Error('门票已下架，请返回重新选票');
+    const items = relatedCatalogProducts(c.products, found);
+    const currentMonth = c.today.slice(0, 7);
+    const requested = month.value || incomingMonth;
+    const nextMonth = /^\d{4}-\d{2}$/.test(requested) && requested >= currentMonth ? requested : currentMonth;
+    readingCalendar = found.scheduled;
+    const results = found.scheduled ? await readSlots(items, nextMonth, c.calendarBatchSize, scope) : [];
+    if (scope.cancelled) return;
     product.value = found;
+    banner.value = c.home?.bannerUrl || c.channel?.bannerUrl || '';
     simulatedPayment.value = Boolean(c.simulatedPayment);
-    today.value = c.today;
-    month.value = /^\d{4}-\d{2}$/.test(incomingMonth) ? incomingMonth : c.today.slice(0, 7);
-    variants.value = relatedCatalogProducts(c.products, found);
+    today.value = results[0]?.today || c.today;
+    month.value = nextMonth;
+    variants.value = items;
+    slots.value = results.flatMap(result => result.rows);
+    serverTime.value = results[0]?.serverTime || '';
+    loading.value = false;
     if (found.scheduled) {
-      await refresh();
       if (incomingSlot) {
         const slot = slots.value.find(s => String(s.id) === String(incomingSlot) && s.productId === found.id && usable(s));
+        incomingSlot = '';
         if (slot) {
           selectedDate.value = slot.performanceDate;
           selectedTime.value = slot.sessionTime;
@@ -417,39 +476,38 @@ async function load() {
           selectedProductId.value = null;
           showError(new Error('原场次已不可订，请重新选择'));
         }
+        return;
       }
+      if (selectedDate.value && (!times.value.length || (selectedTime.value && !times.value.includes(selectedTime.value)))) {
+        if (!times.value.length) selectedDate.value = '';
+        selectedTime.value = '';
+        selectedProductId.value = null;
+        quantity.value = 1;
+        showError(new Error('场次已变化，请重新选择'));
+        return;
+      }
+      if (!selectedDate.value && quickDates.value.length) chooseDate(quickDates.value[0]);
     } else if (options.value.length === 1) {
       selectedProductId.value = found.id;
     }
-  } catch (e) {
-    error.value = e.message;
-  }
-}
-
-async function refresh() {
-  const key = ++requestId;
-  loading.value = true;
-  calendarError.value = '';
-  slots.value = [];
-  try {
-    const results = await Promise.all(
-      variants.value.filter(p => p.scheduled).map(async p => ({ id: p.id, result: await loadCalendar(p.id, month.value) })),
-    );
-    if (key !== requestId) return;
-    slots.value = results.flatMap(({ id, result }) => result.rows.map(s => ({ ...s, productId: id })));
-    if (results.length) {
-      today.value = results[0].result.today;
-      serverTime.value = results[0].result.serverTime;
+    if (selectedProductId.value != null && (!chosen.value || quantity.value > maxQuantity.value ||
+      (previous && previous.slot?.id !== chosen.value.slot?.id))) {
+      selectedProductId.value = null;
+      quantity.value = 1;
+      showError(new Error('所选票档或余票已变化，请重新选择'));
+    } else if (previous && chosen.value && previous.price !== chosen.value.price) {
+      showError(new Error('票价已更新，请核对最新金额'));
     }
   } catch (e) {
-    if (key === requestId) calendarError.value = e.message || '日历加载失败，请重试';
+    if (scope.cancelled) return;
+    if (readingCalendar && product.value) {
+      slots.value = [];
+      calendarError.value = e.message || '日历加载失败，请重试';
+    } else {
+      error.value = e.message || '门票加载失败，请重试';
+    }
   } finally {
-    if (key === requestId) {
-      loading.value = false;
-      if (!calendarError.value && !selectedDate.value && quickDates.value.length) {
-        chooseDate(quickDates.value[0]);
-      }
-    }
+    reads.finish(scope);
   }
 }
 
@@ -479,7 +537,8 @@ async function turnMonth(delta) {
   selectedDate.value = '';
   selectedTime.value = '';
   selectedProductId.value = null;
-  await refresh();
+  slots.value = [];
+  await load();
 }
 
 function selectVariant(id) {
@@ -489,6 +548,7 @@ function selectVariant(id) {
 }
 
 function changeQuantity(delta) {
+  if (loading.value) return;
   const next = quantity.value + delta;
   if (next >= 1 && next <= maxQuantity.value) {
     quantity.value = next;
@@ -496,7 +556,7 @@ function changeQuantity(delta) {
 }
 
 function goConfirm() {
-  if (loading.value) return;
+  if (opening.value || loading.value || calendarError.value || error.value) return;
   if (!chosen.value) {
     uni.pageScrollTo({ selector: '#booking-options', duration: 200 });
     showError(
@@ -535,8 +595,10 @@ function goConfirm() {
   ]
     .filter(Boolean)
     .join('&');
+  opening.value = true;
   uni.navigateTo({
     url: '/pages/ticket/confirm?' + query,
+    complete: () => { opening.value = false; },
     fail: () => showError(new Error('打开确认订单页失败，请重试')),
   });
 }
@@ -665,6 +727,7 @@ button::after {
 }
 
 .product-image {
+  overflow: hidden;
   width: 124rpx;
   height: 158rpx;
   flex-shrink: 0;

@@ -12,6 +12,7 @@ import static cn.iocoder.yudao.module.ticket.service.TicketStore.*;
 /** All scenic performance dates and sale deadlines use Beijing time, independently of the host timezone. */
 @Service
 public class TicketScheduleService {
+    public static final int CALENDAR_BATCH_SIZE = 40;
     private final TicketStore db;
     public TicketScheduleService(TicketStore db) { this.db=db; }
     public static LocalDateTime now() { return LocalDateTime.now(ZoneId.of("Asia/Shanghai")); }
@@ -23,20 +24,36 @@ public class TicketScheduleService {
     }
     public List<Map<String,Object>> adminList(long channelId,long productId,String value) {
         db.one("SELECT id FROM ticket_product WHERE tenant_id=? AND channel_id=? AND id=?",db.tenant(),channelId,productId);
-        return rows(channelId,productId,month(value),false);
+        return rows(channelId,List.of(productId),month(value),null);
     }
     public Map<String,Object> calendar(String appid,long productId,String value) {
-        var channel=db.channel(appid); long channelId=number(channel,"id");
-        db.one("SELECT id FROM ticket_product WHERE tenant_id=? AND channel_id=? AND id=? AND enabled=true AND scheduled=true",db.tenant(),channelId,productId);
-        YearMonth selected=month(value); YearMonth current=YearMonth.from(now());
-        require(!selected.isBefore(current) && !selected.isAfter(current.plusMonths(12)),"仅可查询当前至未来十二个月的排期");
-        return Map.of("today",now().toLocalDate().toString(),"serverTime",now().toString(),"rows",rows(channelId,productId,selected,true));
+        return calendars(appid,List.of(productId),value);
     }
-    private List<Map<String,Object>> rows(long channel,long product,YearMonth month,boolean publicOnly) {
-        String sql="SELECT id,product_id,performance_date,session_time,price,stock,held,sold,stock-held-sold AS available,sale_end_at,enabled FROM ticket_schedule WHERE tenant_id=? AND channel_id=? AND product_id=? AND performance_date>=? AND performance_date<?";
-        List<Object> args=new ArrayList<>(List.of(db.tenant(),channel,product,java.sql.Date.valueOf(month.atDay(1)),java.sql.Date.valueOf(month.plusMonths(1).atDay(1))));
-        if(publicOnly) { sql+=" AND enabled=true AND sale_end_at>?"; args.add(Timestamp.valueOf(now())); }
-        var rows=db.list(sql+" ORDER BY performance_date,session_time",args.toArray());
+    public Map<String,Object> calendars(String appid,List<Long> products,String value) {
+        require(products!=null && !products.isEmpty() && products.size()<=CALENDAR_BATCH_SIZE
+                && products.stream().allMatch(id -> id!=null && id>0)
+                && new HashSet<>(products).size()==products.size(),"请选择有效且不重复的票档");
+        var channel=db.channel(appid); long channelId=number(channel,"id");
+        LocalDateTime asOf=now();
+        YearMonth selected=month(value); YearMonth current=YearMonth.from(asOf);
+        require(!selected.isBefore(current) && !selected.isAfter(current.plusMonths(12)),"仅可查询当前至未来十二个月的排期");
+        List<Object> args=new ArrayList<>(List.of(db.tenant(),channelId));
+        args.addAll(products);
+        String ids=String.join(",",Collections.nCopies(products.size(),"?"));
+        var available=db.list("SELECT id FROM ticket_product WHERE tenant_id=? AND channel_id=? AND id IN ("+ids+") AND enabled=true AND scheduled=true",args.toArray());
+        require(available.size()==products.size(),"记录不存在或不可访问");
+        return Map.of("today",asOf.toLocalDate().toString(),"serverTime",asOf.toString(),"rows",rows(channelId,products,selected,asOf));
+    }
+    private List<Map<String,Object>> rows(long channel,List<Long> products,YearMonth month,LocalDateTime asOf) {
+        boolean publicOnly=asOf!=null;
+        String ids=String.join(",",Collections.nCopies(products.size(),"?"));
+        String sql="SELECT id,product_id,performance_date,session_time,price,stock,held,sold,stock-held-sold AS available,sale_end_at,enabled FROM ticket_schedule WHERE tenant_id=? AND channel_id=? AND product_id IN ("+ids+") AND performance_date>=? AND performance_date<?";
+        List<Object> args=new ArrayList<>(List.of(db.tenant(),channel));
+        args.addAll(products);
+        args.add(java.sql.Date.valueOf(month.atDay(1)));
+        args.add(java.sql.Date.valueOf(month.plusMonths(1).atDay(1)));
+        if(publicOnly) { sql+=" AND enabled=true AND sale_end_at>?"; args.add(Timestamp.valueOf(asOf)); }
+        var rows=db.list(sql+" ORDER BY product_id,performance_date,session_time",args.toArray());
         for(var row:rows) {
             row.put("performanceDate",row.get("performanceDate").toString());
             row.put("saleEndAt",((Timestamp)row.get("saleEndAt")).toLocalDateTime().toString());

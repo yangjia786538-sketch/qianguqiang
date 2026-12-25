@@ -17,6 +17,7 @@
   "simulatorPluginLibVersion": {},
   "packOptions": {
     "ignore": [
+      { "type": "file", "value": "static/ticket/art/changan-hero-v1.jpg" },
       { "type": "file", "value": "static/ticket/art/changan-ink-v1.png" },
       { "type": "file", "value": "static/ticket/art/changan-hero-v2.png" }
     ],

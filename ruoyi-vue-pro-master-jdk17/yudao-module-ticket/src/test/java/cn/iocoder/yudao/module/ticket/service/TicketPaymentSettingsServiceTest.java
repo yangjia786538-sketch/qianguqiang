@@ -40,7 +40,7 @@ import static cn.iocoder.yudao.module.ticket.service.TicketStore.*;
 class TicketPaymentSettingsServiceTest {
     static final String APP="wx1111111111111111",OTHER="wx2222222222222222",MCH="1000000001",API_KEY="a".repeat(32),BASE="https://admin.example.com";
     static KeyPair pair;
-    static String certificate,privateKey,publicKey;
+    static String certificate,secondCertificate,privateKey,publicKey;
     @TempDir Path temporary;
     TicketStore db;TicketPaymentCrypto crypto;TicketPaymentSettingsService service;ObjectMapper json;
     PayAppService apps;PayChannelService channels;
@@ -49,13 +49,17 @@ class TicketPaymentSettingsServiceTest {
     TransactionTemplate tx;
     static String pem(String label,byte[] bytes){return "-----BEGIN "+label+"-----\n"+Base64.getMimeEncoder(64,new byte[]{'\n'}).encodeToString(bytes)+"\n-----END "+label+"-----";}
     static String cert(KeyPair keys,Instant from,Instant until) throws Exception {
-        var subject=new X500Name("CN="+MCH);
+        return cert(keys,from,until,MCH);
+    }
+    static String cert(KeyPair keys,Instant from,Instant until,String mch) throws Exception {
+        var subject=new X500Name("CN="+mch);
         var holder=new JcaX509v3CertificateBuilder(subject,BigInteger.valueOf(12345),Date.from(from),Date.from(until),subject,keys.getPublic()).build(new JcaContentSignerBuilder("SHA256withRSA").build(keys.getPrivate()));
         return pem("CERTIFICATE",holder.getEncoded());
     }
     @BeforeAll static void material() throws Exception {
         var generator=KeyPairGenerator.getInstance("RSA");generator.initialize(2048);pair=generator.generateKeyPair();
         privateKey=pem("PRIVATE KEY",pair.getPrivate().getEncoded());publicKey=pem("PUBLIC KEY",pair.getPublic().getEncoded());
+        secondCertificate=cert(pair,Instant.now().minusSeconds(86400),Instant.now().plusSeconds(86400*180),SECOND_MCH);
         certificate=cert(pair,Instant.now().minusSeconds(86400),Instant.now().plusSeconds(86400*180));
     }
     @BeforeEach void setup() {
@@ -205,5 +209,110 @@ class TicketPaymentSettingsServiceTest {
         service.save(update(0,"","","",""));assertThrows(RuntimeException.class,()->activate(1));assertTrue(service.isSimulated());
         service.save(update(1,API_KEY,certificate,privateKey,publicKey));db.update("UPDATE ticket_channel SET enabled=false WHERE tenant_id=1");
         assertThrows(RuntimeException.class,()->activate(2));assertTrue(service.isSimulated());
+    }
+
+    static final String SECOND_MCH="1000000002";
+    TicketPaymentSettingsService.MerchantUpdate additional(long revision, String api, boolean complete) {
+        return new TicketPaymentSettingsService.MerchantUpdate(revision,"新商户",SECOND_MCH,BASE,0.5,api,
+                complete?secondCertificate:"",complete?privateKey:"",complete?"PUB_KEY_ID_22345678":"",complete?publicKey:"",
+                false,revision==0?"new":SECOND_MCH);
+    }
+    void switchTo(long program,String id,long revision,long expected) {
+        tx.executeWithoutResult(t->service.connect(new TicketPaymentSettingsService.Connect(program,revision,id,expected)));
+    }
+    @Test void switchingPreservesOriginalCredentialsCallbacksAndReusesHistoricalChannels() throws Exception {
+        ready();service.connect(new TicketPaymentSettingsService.Connect(first,1L));service.connect(new TicketPaymentSettingsService.Connect(second,1L));
+        var old=associated(first);var other=associated(second);
+        activate(1);
+        var next=service.save(additional(0,"b".repeat(32),true));
+        assertFalse((Boolean)next.get("simulated"));
+        assertEquals(2,((List<?>)next.get("merchants")).size());
+        assertFalse(json.writeValueAsString(next).contains("b".repeat(32)));
+        assertEquals(old,associated(first));
+        String oldKey=payApps.get(old.getAppId()).getAppKey();
+        switchTo(first,SECOND_MCH,1,old.getId());
+        var current=associated(first);
+        String key=payApps.get(current.getAppId()).getAppKey();
+        assertNotEquals(old.getId(),current.getId());
+        assertNotEquals(oldKey,key);
+        assertEquals(key,service.managedKey(APP,key,true));
+        assertEquals(key,db.channel(APP).get("payAppKey"));
+        assertEquals(other,associated(second));
+        assertEquals(API_KEY,((WxPayClientConfig)service.resolve(old)).getApiV3Key());
+        assertEquals("b".repeat(32),((WxPayClientConfig)service.resolve(current)).getApiV3Key());
+        assertTrue((Boolean)service.settings().get("canActivate"));
+        service.validatePayment(current,APP,key,false);
+        service.validatePayment(old,APP,oldKey,true);
+        assertThrows(RuntimeException.class,()->service.validatePayment(old,APP,oldKey,false));
+        assertThrows(RuntimeException.class,()->service.validatePayment(current,OTHER,key,true));
+        assertThrows(RuntimeException.class,()->service.validatePayment(current,APP,oldKey,true));
+        service.save(update(2,"c".repeat(32),"","",""));
+        assertEquals("c".repeat(32),((WxPayClientConfig)service.resolve(old)).getApiV3Key());
+        assertEquals("b".repeat(32),((WxPayClientConfig)service.resolve(current)).getApiV3Key());
+        switchTo(first,MCH,3,current.getId());
+        assertEquals(old,associated(first));
+        service.save(additional(1,"d".repeat(32),false));
+        assertEquals("d".repeat(32),((WxPayClientConfig)service.resolve(current)).getApiV3Key());
+        switchTo(first,SECOND_MCH,2,old.getId());
+        assertEquals(current,associated(first));
+        assertEquals(3,payChannels.size());assertEquals(3,payApps.size());
+        assertEquals(2,db.list("SELECT * FROM ticket_payment_route").size());
+    }
+    @Test void newProfilesCannotInheritSecretsOrReplaceAnExistingMerchantAndStaleSwitchesFail() {
+        ready();service.connect(new TicketPaymentSettingsService.Connect(first,1L));
+        var old=associated(first);
+        var draft=service.save(additional(0,"",false));
+        assertFalse((Boolean)((Map<?,?>)((List<?>)draft.get("merchants")).get(1)).get("apiV3KeyConfigured"));
+        assertThrows(RuntimeException.class,()->switchTo(first,SECOND_MCH,1,old.getId()));
+        assertThrows(RuntimeException.class,()->service.save(additional(0,"",false)));
+        service.save(additional(1,"b".repeat(32),true));
+        assertThrows(RuntimeException.class,()->switchTo(first,SECOND_MCH,1,old.getId()));
+        assertThrows(RuntimeException.class,()->switchTo(first,SECOND_MCH,2,0));
+        assertThrows(RuntimeException.class,()->switchTo(first,"9999999999",2,old.getId()));
+        assertEquals(old,associated(first));
+        switchTo(first,SECOND_MCH,2,old.getId());
+        assertThrows(RuntimeException.class,()->service.connect(new TicketPaymentSettingsService.Connect(first,1L)));
+        switchTo(second,SECOND_MCH,2,0);
+        assertNotEquals(associated(first).getId(),associated(second).getId());
+        assertTrue((Boolean)service.settings().get("canActivate"));
+        old.setStatus(1);
+        assertThrows(RuntimeException.class,()->switchTo(first,MCH,1,associated(first).getId()));
+        assertEquals(SECOND_MCH,((WxPayClientConfig)service.resolve(associated(first))).getMchId());
+    }
+    @Test void pendingOrderUsesOriginalChannelAndOnlyNewOrdersUseTheNewMerchant() {
+        ready();
+        switchTo(first,MCH,1,0);
+        switchTo(second,MCH,1,0);
+        activate(1);
+        service.save(additional(0,"b".repeat(32),true));
+        var old=associated(first);
+        var pay=mock(cn.iocoder.yudao.module.pay.service.order.PayOrderService.class);
+        when(pay.createOrder(any())).thenReturn(900L,901L);
+        var response=new cn.iocoder.yudao.module.pay.controller.admin.order.vo.PayOrderSubmitRespVO();
+        response.setStatus(0);
+        when(pay.submitOrder(any(),anyString())).thenReturn(response);
+        when(apps.validPayApp(anyString())).thenAnswer(i->payApps.values().stream()
+                .filter(p->p.getAppKey().equals(i.getArgument(0))).findFirst().orElseThrow());
+        when(channels.validPayChannel(anyLong(),eq("wx_lite"))).thenAnswer(i->payChannels.values().stream()
+                .filter(c->c.getAppId().equals(i.getArgument(0))).findFirst().orElseThrow());
+        var orders=new TicketOrderService(db,pay,apps,channels);
+        ReflectionTestUtils.setField(orders,"paymentSettings",service);
+        db.update("INSERT INTO ticket_identity(id,tenant_id,channel_id,openid) VALUES(1,1,?,'buyer')",first);
+        db.update("INSERT INTO ticket_product(id,tenant_id,channel_id,name,description,session_label,price,stock,enabled) VALUES(1,1,?,'门票','取票','19:30',100,5,true)",first);
+        var req=new TicketRequests.CreateOrder(APP,1L,1,"before_switch","PHONE","123456");
+        var before=tx.execute(t->orders.create(1,req,"127.0.0.1"));
+        switchTo(first,SECOND_MCH,1,old.getId());
+        var now=associated(first);
+        assertEquals(before.get("id"),tx.execute(t->orders.create(1,req,"127.0.0.1")).get("id"));
+        var after=tx.execute(t->orders.create(1,new TicketRequests.CreateOrder(APP,1L,1,"after_switch","PHONE","123456"),"127.0.0.1"));
+        for(var order:List.of(before,after)) {
+            var expected=order==before?old:now;
+            var stored=db.one("SELECT * FROM ticket_order WHERE tenant_id=1 AND id=?",order.get("id"));
+            assertEquals(expected.getId().longValue(),number(stored,"payChannelId"));
+            assertEquals(payApps.get(expected.getAppId()).getAppKey(),stored.get("payAppKey"));
+            tx.execute(t->orders.submit(APP,1,string(order,"id"),"127.0.0.1"));
+            verify(pay).submitOrder(argThat(r->r.getId().equals(stored.get("payOrderId"))),eq("127.0.0.1"));
+        }
+        verify(pay,times(2)).createOrder(any());
     }
 }

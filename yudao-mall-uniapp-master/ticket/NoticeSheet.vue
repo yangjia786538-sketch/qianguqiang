@@ -11,25 +11,9 @@
 
       <scroll-view class="sheet-scroll" scroll-y :show-scrollbar="false">
         <view class="sheet-content">
-          <view v-if="notice.highlights.length || notice.specs.length || notice.paragraphs.length" class="notice-section">
+          <view v-if="notice.description" class="notice-section">
             <text class="section-title">门票说明</text>
-            <text v-for="(line, idx) in notice.highlights" :key="'intro-' + idx" class="para-text">{{ line }}</text>
-
-            <view v-if="notice.specs.length" class="spec-card">
-              <view
-                v-for="(row, idx) in notice.specs"
-                :key="row.label + idx"
-                class="spec-row"
-                :class="{ last: idx === notice.specs.length - 1 }"
-              >
-                <text class="spec-label">{{ row.label }}</text>
-                <text class="spec-value">{{ row.value }}</text>
-              </view>
-            </view>
-
-            <view v-if="notice.paragraphs.length" class="para-card">
-              <text v-for="(para, idx) in notice.paragraphs" :key="idx" class="para-text">{{ para }}</text>
-            </view>
+            <text class="notice-description">{{ notice.description }}</text>
           </view>
 
           <view class="notice-section rules-section">
@@ -79,7 +63,7 @@ button::after {
   position: fixed;
   inset: 0;
   background: rgba(20, 16, 14, 0.48);
-  z-index: 60;
+  z-index: 100;
   display: flex;
   align-items: flex-end;
 }
@@ -172,48 +156,10 @@ button::after {
   line-height: 1.35;
 }
 
-.spec-card {
-  width: 100%;
-}
-
-.spec-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 18rpx;
-  padding: 14rpx 0;
-  border-bottom: 1rpx solid #F0EBE3;
-}
-
-.spec-row.last {
-  border-bottom: 0;
-}
-
-.spec-label {
-  width: 120rpx;
-  flex-shrink: 0;
-  font-size: 24rpx;
-  font-weight: 500;
-  color: #8A8177;
-  line-height: 1.6;
-}
-
-.spec-value {
-  flex: 1;
-  min-width: 0;
-  font-size: 24rpx;
-  color: #2B2723;
-  line-height: 1.65;
-  word-break: break-word;
-}
-
-.para-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-}
-
-.para-text {
+.notice-description {
   display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: 24rpx;
   color: #4A423A;
   line-height: 1.7;

@@ -1,6 +1,10 @@
 <template>
   <view class="order-page">
-    <view v-if="error" class="empty-card">
+    <view v-if="needsLogin" class="empty-card">
+      <text class="empty-msg">登录后可查看订单详情</text>
+      <button class="retry-btn" @tap="openLogin()">立即登录</button>
+    </view>
+    <view v-else-if="error" class="empty-card">
       <text class="empty-msg">{{ error }}</text>
       <button class="retry-btn" @tap="refresh">重新加载</button>
     </view>
@@ -151,7 +155,7 @@
 import { ref, computed } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import {
-  ensureLogin,
+  hasLogin,
   loadOrder,
   payOrder,
   statusText,
@@ -160,7 +164,7 @@ import {
   refundLabels,
   canShowPickup,
 } from '@/ticket/api';
-import { orderTicketTitle, orderTicketSpecification } from '@/ticket/presentation';
+import { openLogin, orderTicketTitle, orderTicketSpecification } from '@/ticket/presentation';
 import { displayPrice } from '@/ticket/booking';
 
 const refundInfo = ref(null);
@@ -169,6 +173,7 @@ const paymentPending = ref(false);
 const order = ref(null);
 const error = ref('');
 const busy = ref(false);
+const needsLogin = ref(false);
 let id = '';
 
 const showPickupHint = computed(() => Boolean(order.value && canShowPickup(order.value)));
@@ -212,10 +217,11 @@ const extraNotes = computed(() => {
 
 async function refresh() {
   if (!id || busy.value) return;
+  needsLogin.value = !hasLogin();
+  if (needsLogin.value) return;
   busy.value = true;
   error.value = '';
   try {
-    await ensureLogin();
     order.value = await loadOrder(id, true);
     if (order.value.status !== 'WAITING') paymentPending.value = false;
     try {
@@ -226,6 +232,7 @@ async function refresh() {
       refundError.value = '退款信息加载失败，请刷新重试';
     }
   } catch (e) {
+    needsLogin.value = !hasLogin();
     error.value = e.message;
   } finally {
     busy.value = false;
@@ -234,9 +241,9 @@ async function refresh() {
 
 async function pay() {
   if (busy.value) return;
+  if (!hasLogin()) return openLogin();
   busy.value = true;
   try {
-    await ensureLogin();
     const result = await payOrder(id);
     paymentPending.value = result.pending;
     if (result.order) order.value = result.order;

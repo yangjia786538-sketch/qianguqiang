@@ -2,6 +2,7 @@ import { ref } from 'vue'
 export type TicketSection =
   | 'channels'
   | 'home'
+  | 'agreements'
   | 'products'
   | 'calendar'
   | 'reports'
@@ -14,6 +15,7 @@ export const ticketSection = ref<TicketSection>('channels')
 export const ticketSections = new Set<string>([
   'channels',
   'home',
+  'agreements',
   'products',
   'calendar',
   'reports',

@@ -63,17 +63,24 @@
             g.dimensions.find((d) => d.name === '演出场次')?.values.join('、') || '暂未设置场次'
           }}</p
           ><div class="goods-meta"
-            ><strong>¥{{ minPrice(g) }}<small> 起</small></strong
+            ><strong v-if="g.saleFromPrice != null">在售 ¥{{ (g.saleFromPrice / 100).toFixed(2) }}<small> 起</small></strong
+            ><strong v-else-if="g.differentPrices != null">暂无可售场次</strong
+            ><span>票档价 ¥{{ minPrice(g) }} 起</span
             ><span
               >{{
                 g.dimensions.find((d) => d.name === '门票类别')?.values.length || g.variants.length
               }}
               种票</span
-            ><span>指定日期使用</span></div
+            ><el-tag v-if="g.differentPrices" type="warning" size="small">{{ g.differentPrices }} 场价格不同</el-tag></div
           ></div
         ><div class="goods-actions"
           ><el-button v-hasPermi="['ticket:config:update']" type="primary" plain @click="open(g)"
             >编辑</el-button
+          ><el-button
+            v-if="g.differentPrices"
+            v-hasPermi="['ticket:config:update']"
+            @click="syncGoods = g"
+            >同步场次价</el-button
           ><el-popover trigger="click" width="300" placement="bottom-end">
             <template #reference
               ><el-button :disabled="!g.variants.some((v) => v.id)">价格日历</el-button></template
@@ -131,6 +138,12 @@
         ></el-collapse-item
       ></el-collapse
     >
+    <TicketPriceSync
+      v-if="syncGoods"
+      :goods="syncGoods"
+      @close="syncGoods = undefined"
+      @updated="calendarUpdated"
+    />
     <TicketSchedulePanel
       v-if="calendarSelection"
       :key="calendarSelection.product.id"
@@ -157,6 +170,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import * as api from '@/api/ticket'
 import TicketGoodsEditor from './TicketGoodsEditor.vue'
 import TicketSchedulePanel from './TicketSchedulePanel.vue'
+import TicketPriceSync from './TicketPriceSync.vue'
 const props = defineProps<{ channelId: number; legacyProducts: api.Product[] }>()
 const emit = defineEmits<{
   editLegacy: [api.Product]
@@ -176,10 +190,12 @@ watch(editing, (value) => emit('editingChange', !!value))
 onBeforeUnmount(() => emit('editingChange', false))
 const editorRef = ref<InstanceType<typeof TicketGoodsEditor>>()
 const calendarSelection = ref<{ product: api.Product; fixedTime?: string }>()
+const syncGoods = ref<api.Goods>()
 watch(
   () => props.channelId,
   () => {
     calendarSelection.value = undefined
+    syncGoods.value = undefined
   }
 )
 async function calendarUpdated() {
@@ -291,9 +307,15 @@ function open(g?: api.Goods, step = 0) {
         enabled: false
       }
 }
-async function onSaved() {
+async function onSaved(syncGoodsId?: number) {
+  const channel = props.channelId
   editing.value = undefined
   await load()
+  if (channel !== props.channelId) return
+  if (syncGoodsId && !error.value && !editing.value) {
+    const saved = goods.value.find(g => g.id === syncGoodsId)
+    if (saved?.differentPrices) syncGoods.value = saved
+  }
   emit('updated')
 }
 watch(
@@ -402,8 +424,9 @@ watch(
 }
 .goods-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 22px;
+  gap: 6px 16px;
   font-size: 12px;
   color: #81a698;
 }

@@ -32,7 +32,10 @@ public class TicketGuestService {
     private TicketRequests.Guest read(String order){
         var row=db.one("SELECT guest_cipher FROM ticket_order WHERE tenant_id=? AND id=?",db.tenant(),order);
         require(!string(row,"guestCipher").isBlank(),"该历史订单未登记完整游客信息");
-        try{return JsonUtils.parseObject(TicketWechatCredentialService.decrypt(string(row,"guestCipher"),key(false),context(order)),TicketRequests.Guest.class);}
+        return decode(order,string(row,"guestCipher"),key(false));
+    }
+    private TicketRequests.Guest decode(String order,String cipher,byte[] secret){
+        try{return JsonUtils.parseObject(TicketWechatCredentialService.decrypt(cipher,secret,context(order)),TicketRequests.Guest.class);}
         catch(Exception e){throw new IllegalStateException("游客信息读取失败，请检查服务器游客加密密钥");}
     }
     public boolean matches(String order,TicketRequests.Guest input){return read(order).equals(validate(input));}
@@ -41,6 +44,39 @@ public class TicketGuestService {
         require(purpose!=null&&!purpose.trim().isEmpty()&&purpose.length()<=100,"请填写查看游客信息的业务用途（最多100字）");
         var result=read(order);
         db.update("INSERT INTO ticket_guest_access_log(tenant_id,order_id,operator_id,purpose) VALUES(?,?,?,?)",db.tenant(),order,operator,purpose.trim());return result;
+    }
+    /** Read at most one visible page. Each returned record has its own audit entry. */
+    @Transactional(rollbackFor=Exception.class)
+    public Map<String,TicketRequests.Guest> revealPage(List<String> ids,long operator,String purpose) {
+        require(ids!=null && !ids.isEmpty() && ids.size()<=20,"一次最多核对20笔订单");
+        require(ids.stream().allMatch(id -> id!=null && !id.isBlank() && id.length()<=40),"订单号不正确");
+        require(purpose!=null && !purpose.isBlank() && purpose.length()<=100,"请填写查看游客信息的业务用途（最多100字）");
+        long tenant=db.tenant();
+        List<Object> args=new ArrayList<>();
+        args.add(tenant);
+        args.addAll(ids);
+        String slots=String.join(",",Collections.nCopies(ids.size(),"?"));
+        var rows=db.list("SELECT id,guest_cipher FROM ticket_order WHERE tenant_id=? AND guest_cipher<>'' AND id IN ("+slots+")",args.toArray());
+        Map<String,TicketRequests.Guest> results=new LinkedHashMap<>();
+        if (rows.isEmpty()) return results;
+        byte[] secret=key(false);
+        List<Object> logArgs=new ArrayList<>();
+        for (var row:rows) {
+            String id=string(row,"id");
+            try {
+                results.put(id,decode(id,string(row,"guestCipher"),secret));
+            } catch (IllegalStateException unreadable) {
+                // Keep the other orders available. A missing entry is retried individually by the UI.
+                continue;
+            }
+            Collections.addAll(logArgs,tenant,id,operator,purpose.trim());
+        }
+        if (!results.isEmpty()) {
+            String values=String.join(",",Collections.nCopies(results.size(),"(?,?,?,?)"));
+            int written=db.update("INSERT INTO ticket_guest_access_log(tenant_id,order_id,operator_id,purpose) VALUES "+values,logArgs.toArray());
+            require(written==results.size(),"游客信息访问记录写入失败");
+        }
+        return results;
     }
     private synchronized byte[] key(boolean create){
         try{

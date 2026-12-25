@@ -18,9 +18,9 @@
   </div>
 </template>
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { checkPermi } from '@/utils/permission'
-import { revealOrderVisitor } from '@/api/ticket'
+import { loadVisitor } from './visitor-page'
 const props = defineProps<{
   orderId: string
   name?: string
@@ -39,13 +39,10 @@ async function load() {
   full.value = undefined
   failed.value = false
   loading.value = false
-  if (!props.name || !checkPermi(['ticket:order:visitor'])) return
+  if (!(props.name || props.mobile || props.idCard) || !checkPermi(['ticket:order:visitor'])) return
   loading.value = true
   try {
-    const result = await revealOrderVisitor({
-      id: props.orderId,
-      purpose: props.purpose || '后台订单管理展示游客信息'
-    })
+    const result = await loadVisitor(props.orderId, props.purpose || '后台订单管理展示游客信息')
     if (key === request) {
       full.value = result
       emit('loaded', result)
@@ -56,10 +53,13 @@ async function load() {
     if (key === request) loading.value = false
   }
 }
-watch(() => [props.orderId, props.name], load, { immediate: true })
+watch(() => [props.orderId, props.name, props.mobile, props.idCard, props.purpose], load, { immediate: true })
+onBeforeUnmount(() => { ++request })
 </script>
 <style scoped>
 .visitor-info {
+  user-select: text;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -67,6 +67,8 @@ watch(() => [props.orderId, props.name], load, { immediate: true })
   line-height: 1.6;
 }
 .visitor-info small {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
   color: var(--el-text-color-secondary);
   white-space: nowrap;
 }

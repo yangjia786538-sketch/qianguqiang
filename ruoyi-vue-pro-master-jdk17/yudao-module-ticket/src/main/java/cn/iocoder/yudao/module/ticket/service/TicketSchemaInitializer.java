@@ -31,7 +31,33 @@ public class TicketSchemaInitializer implements ApplicationRunner {
         try { jdbc.execute("ALTER TABLE ticket_goods ADD COLUMN sales_text VARCHAR(12) NOT NULL DEFAULT ''"); }
         catch(org.springframework.dao.DataAccessException error) { if(!hasSalesTextColumn()) throw error; }
     }
+    void upgradeAgreements() {
+        jdbc.execute("""
+            CREATE TABLE IF NOT EXISTS ticket_agreement_draft (
+             tenant_id BIGINT NOT NULL, channel_id BIGINT NOT NULL, revision BIGINT NOT NULL,
+             content_json MEDIUMTEXT NOT NULL, effective_date DATE, updated_at DATETIME NOT NULL,
+             PRIMARY KEY (tenant_id,channel_id)
+            )
+            """);
+        jdbc.execute("""
+            CREATE TABLE IF NOT EXISTS ticket_agreement_version (
+             tenant_id BIGINT NOT NULL, channel_id BIGINT NOT NULL, version_no BIGINT NOT NULL,
+             content_json MEDIUMTEXT NOT NULL, effective_date DATE NOT NULL, published_at DATETIME NOT NULL,
+             published_by BIGINT NOT NULL, cancelled BOOLEAN NOT NULL DEFAULT FALSE,
+             PRIMARY KEY (tenant_id,channel_id,version_no)
+            )
+            """);
+        jdbc.execute("""
+            CREATE TABLE IF NOT EXISTS ticket_agreement_consent (
+             id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, tenant_id BIGINT NOT NULL, channel_id BIGINT NOT NULL,
+             identity_id BIGINT NOT NULL, version_no BIGINT NOT NULL, accepted_at DATETIME NOT NULL,
+             KEY idx_agreement_consent (tenant_id,channel_id,id),
+             KEY idx_agreement_user (tenant_id,channel_id,identity_id,version_no)
+            )
+            """);
+    }
     @Override public void run(ApplicationArguments args) {
+        upgradeAgreements();
         jdbc.execute("CREATE TABLE IF NOT EXISTS ticket_goods (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, tenant_id BIGINT NOT NULL, channel_id BIGINT NOT NULL, name VARCHAR(60) NOT NULL, cover_url VARCHAR(500) NOT NULL DEFAULT '', description VARCHAR(2000) NOT NULL, dimensions TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT FALSE, UNIQUE KEY uk_goods_tenant(tenant_id,id), KEY idx_goods_channel(tenant_id,channel_id))");
         jdbc.execute("CREATE TABLE IF NOT EXISTS ticket_goods_variant (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, tenant_id BIGINT NOT NULL, channel_id BIGINT NOT NULL, goods_id BIGINT NOT NULL, product_id BIGINT NOT NULL, spec_values VARCHAR(1000) NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE, variant_enabled BOOLEAN NOT NULL DEFAULT TRUE, UNIQUE KEY uk_goods_product(tenant_id,product_id), KEY idx_goods_variants(tenant_id,channel_id,goods_id))");
         if(!hasMapColumn()) {

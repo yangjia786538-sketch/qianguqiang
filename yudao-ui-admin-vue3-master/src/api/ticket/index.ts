@@ -16,6 +16,8 @@ export interface GoodsVariant {
   eligibility: string
 }
 export interface Goods {
+  saleFromPrice?: number | null
+  differentPrices?: number
   id?: number
   channelId: number
   name: string
@@ -39,6 +41,25 @@ export const getGoods = (channelId: number) =>
   request.get<Goods[]>({ url: '/ticket/goods/list', params: { channelId } })
 export const saveGoods = (data: GoodsSave) =>
   request.post<number>({ url: '/ticket/goods/save', data, inlineBusinessError: true })
+
+export interface PriceScope {
+  channelId: number
+  goodsId: number
+  startDate: string
+  endDate: string
+}
+export interface PriceChange {
+  scheduleId: number
+  productId: number
+  date: string
+  time: string
+  oldPrice: number
+  targetPrice: number
+}
+export const previewPrices = (params: PriceScope) =>
+  request.get<PriceChange[]>({ url: '/ticket/goods/price-preview', params, inlineBusinessError: true })
+export const syncPrices = (data: PriceScope & { changes: PriceChange[] }) =>
+  request.post<number>({ url: '/ticket/goods/price-sync', data, inlineBusinessError: true })
 
 export interface SessionPriceDefault {
   templateProductId: number
@@ -194,6 +215,8 @@ export const saveSupport = (data: Support) =>
   request.post<number>({ url: '/ticket/support/save', data, inlineBusinessError: true })
 export const getOrders = (params: {
   channelId?: number
+  orderNo?: string
+  productName?: string
   suffix?: string
   pickupType?: string
   page: number
@@ -268,9 +291,22 @@ export const retryRefund = (id: string) =>
 export const getRefundLogs = (id: string) =>
   request.get<Record<string, any>[]>({ url: '/ticket/refund/logs', params: { id } })
 
+export interface TicketVisitor {
+  name: string
+  mobile: string
+  idCard: string
+}
+
 export const revealOrderVisitor = (data: { id: string; purpose: string }) =>
-  request.post<{ name: string; mobile: string; idCard: string }>({
+  request.post<TicketVisitor>({
     url: '/ticket/order/visitor',
+    data,
+    inlineBusinessError: true
+  })
+
+export const revealOrderVisitors = (data: { ids: string[]; purpose: string }) =>
+  request.post<Record<string, TicketVisitor>>({
+    url: '/ticket/order/visitors',
     data,
     inlineBusinessError: true
   })

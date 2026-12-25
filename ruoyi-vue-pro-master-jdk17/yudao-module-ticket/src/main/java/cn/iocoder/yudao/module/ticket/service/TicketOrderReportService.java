@@ -11,6 +11,10 @@ public class TicketOrderReportService {
     public TicketOrderReportService(TicketStore db) { this.db=db; }
 
     public Map<String,Object> query(Long channelId,String start,String end,String orderNo,String state,int page,boolean export) {
+        return query(channelId,start,end,orderNo,null,state,page,export);
+    }
+
+    public Map<String,Object> query(Long channelId,String start,String end,String orderNo,String productName,String state,int page,boolean export) {
         require(page>=1 && page<=10000,"页码不正确");
         List<Object> args=new ArrayList<>(List.of(db.tenant()));
         String where=" WHERE tenant_id=?";
@@ -19,9 +23,7 @@ public class TicketOrderReportService {
         require(from==null || to==null || !from.isAfter(to),"结束日期不能早于开始日期");
         if(from!=null) {where+=" AND created_at>=?";args.add(from.atStartOfDay());}
         if(to!=null) {where+=" AND created_at<?";args.add(to.plusDays(1).atStartOfDay());}
-        String keyword=Objects.toString(orderNo,"").trim();
-        require(keyword.length()<=80,"订单编号最多80个字符");
-        if(!keyword.isEmpty()) {where+=" AND LOCATE(?,id)>0";args.add(keyword);}
+        where+=TicketOrderService.orderFilters(orderNo,productName,args);
         where+=switch(Objects.toString(state,"ALL")) {
             case "ALL" -> "";
             case "PAID" -> " AND status='PAID' AND refund_status<>'SUCCESS'";

@@ -48,9 +48,10 @@ public final class TicketRequests {
             @NotBlank @Pattern(regexp="PHONE|NATIVE") String kind,
             @NotNull @Size(max=500) String value, @Min(0) int sortOrder, @NotNull Boolean enabled) { }
 
-    public record Login(@NotBlank String appid, @NotBlank @Size(max=256) String code) { }
+    public record Login(@NotBlank String appid, @NotBlank @Size(max=256) String code,
+                        @PositiveOrZero Long agreementVersion, Boolean accepted) { }
     public record PhoneBind(@NotBlank @Pattern(regexp="wx[0-9a-fA-F]{16}") String appid,
-            @NotBlank @Size(max=256) String code) { }
+            @NotBlank @Size(max=256) String code, @PositiveOrZero Long agreementVersion, Boolean accepted) { }
     public record Guest(String name,String mobile,String idCard) {
         @Override public String toString() { return "Guest[redacted]"; }
     }

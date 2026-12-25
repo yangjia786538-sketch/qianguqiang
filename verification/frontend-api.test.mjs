@@ -21,12 +21,20 @@ source = source.replace("import { ticketConfig, currentAppid } from './config';"
 const api = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 const ok = data => ({ statusCode: 200, data: { code: 0, data } });
 
-test('login is coalesced and tokens are namespaced per AppID', async () => {
-  queue = [ok({ accessToken: 'token-A' })];
-  await Promise.all([api.ensureLogin(), api.ensureLogin()]);
+test('public agreement fetch uses the active AppID without logging in', async () => {
+  queue = [ok({version:0, content:{terms:'one',privacy:'two'}}),ok({version:1,content:{terms:'incomplete'}})];
+  assert.equal((await api.loadAgreement()).version, 0);
+  assert.equal(sent.at(-1).data.appid, appid);
+  assert.equal(sent.at(-1).header.Authorization, undefined);
+  await assert.rejects(api.loadAgreement(), /协议/);
+  assert.equal(logins, 0);
+});
+test('explicit phone login saves tokens separately per AppID', async () => {
+  queue = [ok({ accessToken: 'token-A' }),ok({phoneBound:true})];
+  await api.bindWechatPhone('phone-A',0);
   assert.equal(logins, 1); assert.equal(storage.get(storageKey('wx1111111111111111')), 'token-A');
-  assert.equal(sent.at(-1).data.appid, appid); assert.equal(sent.at(-1).data.code, 'one-time-code');
-  appid = 'wx2222222222222222'; queue = [ok({ accessToken: 'token-B' })]; await api.ensureLogin();
+  assert.equal(sent.at(-1).data.appid, appid); assert.equal(sent.at(-2).data.code, 'one-time-code');
+  appid = 'wx2222222222222222'; queue = [ok({ accessToken: 'token-B' }),ok({phoneBound:true})]; await api.bindWechatPhone('phone-B',1);
   assert.equal(logins, 2); assert.equal(storage.get(storageKey('wx2222222222222222')), 'token-B');
 });
 test('order request uses the current app identity and preserves the idempotency key', async () => {
@@ -53,7 +61,58 @@ test('payment maps upstream packageValue and never changes local business status
   assert.equal([...storage.keys()].some(k => k.includes('PAID')), false);
 });
 test('network errors are surfaced instead of treated as success', async () => {
-  queue = ['timeout']; await assert.rejects(api.loadCatalog(), /网络连接失败/);
+  sent = [];
+  queue = ['timeout','timeout','timeout']; await assert.rejects(api.loadCatalog(), /网络连接失败/);
+  assert.equal(sent.length, 3);
+});
+test('a failed read may recover but orders, payment and business errors are never replayed', async () => {
+  sent = [];
+  queue = ['timeout',ok({ products: [] })];
+  assert.deepEqual((await api.loadCatalog()).products, []);
+  assert.equal(sent.length, 2);
+  queue = ['timeout','timeout',{statusCode:200,data:{code:400,msg:'已下架'}}];
+  await assert.rejects(api.createOrder({productId:1}), /网络/);
+  await assert.rejects(api.submitOrder(1), /网络/);
+  await assert.rejects(api.loadCatalog(), /已下架/);
+  assert.equal(sent.length, 5);
+});
+test('last list is per-app, only for display, and invalidated on business error', async () => {
+  const prev = appid;
+  queue = [ok({products:[{id:1}],channel:{appid},supports:[{name:'support'}]}),{statusCode:200,data:{code:400,msg:'已禁用'}}];
+  await api.loadCatalog();
+  assert.equal(api.recentCatalog().products.length,1);
+  assert.equal(api.recentCatalog().supports,undefined);
+  appid = 'wx3333333333333333';
+  assert.equal(api.recentCatalog(),null);
+  appid = prev;
+  await assert.rejects(api.loadCatalog(),/已禁用/);
+  assert.equal(api.recentCatalog(),null);
+});
+test('batch calendar uses active app and comma separated IDs', async () => {
+  queue = [ok({rows:[]})];
+  await api.loadCalendars([12,15], '2026-12');
+  assert.deepEqual(sent.at(-1).data,{appid, productIds:'12,15',month:'2026-12'});
+  assert.match(sent.at(-1).url,/\/ticket\/calendars$/);
+});
+test('configuration errors do not retry or leak error details and leaving cancels pending reads', async () => {
+  const request = uni.request;
+  let aborted = false;
+  const logs = [];
+  globalThis.wx = {getRealtimeLogManager:()=>({warn:(...args)=>logs.push(args)})};
+  try {
+    uni.request = r => r.fail({errMsg:'request:fail url not in domain list secret'});
+    await assert.rejects(api.loadCatalog(), /域名/);
+    assert.equal(logs.length,1);
+    assert.doesNotMatch(JSON.stringify(logs),/secret/);
+    const scope = {pending:new Set()};
+    uni.request = r => ({abort(){aborted=true; r.fail({errMsg:'abort'});}});
+    const pending = api.loadCatalog(scope);
+    for (const cancel of scope.pending) cancel();
+    await assert.rejects(pending,/取消/);
+    assert.equal(aborted,true);
+    assert.equal(scope.pending.size,0);
+    assert.equal(logs.length,1);
+  } finally { uni.request=request; delete globalThis.wx; }
 });
 test('simulation requires confirmation and never invokes WeChat payment or stores a fake paid status', async () => {
   payment = undefined; confirmSimulation = true;
@@ -73,14 +132,17 @@ test('simulation requires confirmation and never invokes WeChat payment or store
 test('phone authorization exchanges a distinct phone code only after identity login', async () => {
   appid = 'wx3333333333333333';
   queue = [ok({ accessToken: 'token-C', appid }), ok({ appid, phoneBound: true, mobileMasked: '138****8000' })];
-  const result = await api.bindWechatPhone('phone-authorization-code');
+  const result = await api.bindWechatPhone('phone-authorization-code', 2);
   assert.equal(result.phoneBound, true);
   const [login, bind] = sent.slice(-2);
   assert.equal(login.data.code, 'one-time-code');
   assert.equal(bind.data.code, 'phone-authorization-code');
   assert.equal(bind.url, 'https://example.test/app-api/ticket/phone/bind');
   assert.equal(bind.header.Authorization, 'Bearer token-C');
-  assert.deepEqual(bind.data, { appid, code: 'phone-authorization-code' });
+  assert.deepEqual(bind.data, { appid, code: 'phone-authorization-code', agreementVersion: 2, accepted: true });
+  assert.equal(login.data.agreementVersion, 2);
+  assert.equal(login.data.accepted, true);
+  await assert.rejects(api.bindWechatPhone('code'), /协议/);
   const before = sent.length;
   await assert.rejects(api.bindWechatPhone(''), /请先授权/);
   assert.equal(sent.length, before, 'cancelled authorization never submits a phone request');
@@ -149,7 +211,7 @@ test('changing backend or tenant ignores previous login state and never forwards
     queue = [ok({})]; await api.loadProfile();
     assert.equal(sent.at(-1).url, 'https://new.example.test/app-api/ticket/profile');
     assert.equal(sent.at(-1).header.Authorization, 'Bearer ');
-    queue = [ok({ accessToken: 'new-server-token', appid })]; await api.ensureLogin();
+    queue = [ok({ accessToken: 'new-server-token', appid }),ok({phoneBound:true})]; await api.bindWechatPhone('phone-new',0);
     assert.equal(api.hasLogin(), true); assert.equal(storage.get(originalKey), 'original-server-token');
     const newServerKey = storageKey(); config.tenantId = '2'; assert.equal(api.hasLogin(), false);
     config.tenantId = '1'; api.logout();

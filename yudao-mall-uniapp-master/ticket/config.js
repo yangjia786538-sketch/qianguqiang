@@ -6,7 +6,9 @@ defaultApiBaseUrl = '/app-api';
 export const ticketConfig = {
   apiBaseUrl: import.meta.env.VITE_QGQ_API_BASE_URL || defaultApiBaseUrl,
   tenantId: '1',
+  // #ifndef MP-WEIXIN
   h5PreviewAppid: import.meta.env.VITE_QGQ_PREVIEW_APPID || '', // H5 catalog preview only; payment still requires WeChat.
+  // #endif
 };
 
 export function currentAppid() {

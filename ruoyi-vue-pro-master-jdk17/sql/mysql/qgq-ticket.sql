@@ -8,6 +8,24 @@ CREATE TABLE IF NOT EXISTS ticket_channel (
  PRIMARY KEY(id), UNIQUE KEY uk_channel_appid(appid), UNIQUE KEY uk_channel_tenant(tenant_id,id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS ticket_agreement_draft (
+ tenant_id BIGINT NOT NULL, channel_id BIGINT NOT NULL, revision BIGINT NOT NULL,
+ content_json MEDIUMTEXT NOT NULL, effective_date DATE, updated_at DATETIME NOT NULL,
+ PRIMARY KEY (tenant_id,channel_id)
+);
+CREATE TABLE IF NOT EXISTS ticket_agreement_version (
+ tenant_id BIGINT NOT NULL, channel_id BIGINT NOT NULL, version_no BIGINT NOT NULL,
+ content_json MEDIUMTEXT NOT NULL, effective_date DATE NOT NULL, published_at DATETIME NOT NULL,
+ published_by BIGINT NOT NULL, cancelled BOOLEAN NOT NULL DEFAULT FALSE,
+ PRIMARY KEY (tenant_id,channel_id,version_no)
+);
+CREATE TABLE IF NOT EXISTS ticket_agreement_consent (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, tenant_id BIGINT NOT NULL, channel_id BIGINT NOT NULL,
+ identity_id BIGINT NOT NULL, version_no BIGINT NOT NULL, accepted_at DATETIME NOT NULL,
+ KEY idx_agreement_consent (tenant_id,channel_id,id),
+ KEY idx_agreement_user (tenant_id,channel_id,identity_id,version_no)
+);
+
 CREATE TABLE IF NOT EXISTS ticket_home (
  tenant_id BIGINT NOT NULL, channel_id BIGINT NOT NULL,
  draft_json TEXT NOT NULL, published_json TEXT NOT NULL,

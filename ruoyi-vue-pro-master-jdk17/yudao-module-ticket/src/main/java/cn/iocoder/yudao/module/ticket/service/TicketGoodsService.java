@@ -6,6 +6,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import static cn.iocoder.yudao.module.ticket.service.TicketStore.*;
 
@@ -61,13 +64,95 @@ public class TicketGoodsService {
     }
     public List<Map<String,Object>> list(long channelId) {
         var goods=db.list("SELECT id,channel_id,name,cover_url,description,dimensions,map_url,seat_map_url,sales_text,enabled FROM ticket_goods WHERE tenant_id=? AND channel_id=? ORDER BY id DESC",db.tenant(),channelId);
+        var stats = new HashMap<Long,Map<String,Object>>();
+        for (var row : db.list("""
+                SELECT v.goods_id,
+                       MIN(CASE WHEN p.enabled=true AND s.stock>s.held+s.sold THEN s.price END) AS sale_from_price,
+                       SUM(CASE WHEN p.price<>s.price THEN 1 ELSE 0 END) AS different_prices
+                """ + PRICE_ROWS + " GROUP BY v.goods_id", db.tenant(), channelId, Timestamp.valueOf(TicketScheduleService.now()))) {
+            stats.put(number(row,"goodsId"),row);
+        }
         for(var g:goods) {
+            var summary = stats.get(number(g,"id"));
+            g.put("saleFromPrice",summary == null ? null : summary.get("saleFromPrice"));
+            g.put("differentPrices",summary == null ? 0 : number(summary,"differentPrices"));
             g.put("dimensions",decode(string(g,"dimensions")));
             var variants=db.list("SELECT v.spec_values,p.id,p.price,p.stock,v.variant_enabled AS enabled,p.unit,p.adult_count,p.discount_count,p.eligibility FROM ticket_goods_variant v JOIN ticket_product p ON p.id=v.product_id AND p.tenant_id=v.tenant_id AND p.channel_id=v.channel_id WHERE v.tenant_id=? AND v.channel_id=? AND v.goods_id=? AND v.active=true ORDER BY v.id",db.tenant(),channelId,number(g,"id"));
             for(var v:variants) { v.put("values",decode(string(v,"specValues"))); v.remove("specValues"); }
             g.put("variants",variants);
         }
         return goods;
+    }
+
+    private static final String PRICE_ROWS = """
+            FROM ticket_goods_variant v
+            JOIN ticket_product p ON p.tenant_id=v.tenant_id AND p.channel_id=v.channel_id AND p.id=v.product_id
+            JOIN ticket_schedule s ON s.tenant_id=p.tenant_id AND s.channel_id=p.channel_id AND s.product_id=p.id
+            WHERE v.tenant_id=? AND v.channel_id=? AND s.sale_end_at>?
+              AND v.active=true AND v.variant_enabled=true AND p.scheduled=true AND s.enabled=true
+            """;
+
+    public record PriceChange(long scheduleId, long productId, String date, String time,
+                              int oldPrice, int targetPrice) {}
+    public record PriceSync(@Positive long channelId, @Positive long goodsId, @NotNull LocalDate startDate,
+                            @NotNull LocalDate endDate, @NotEmpty @Size(max=18600) List<@NotNull PriceChange> changes) {}
+
+    public List<PriceChange> previewPrices(long channelId, long goodsId, LocalDate start, LocalDate end) {
+        return priceChanges(channelId,goodsId,start,end,false);
+    }
+
+    private List<PriceChange> priceChanges(long channelId, long goodsId, LocalDate start, LocalDate end, boolean lock) {
+        var now = TicketScheduleService.now();
+        require(!start.isBefore(now.toLocalDate()) && !end.isAfter(now.toLocalDate().plusYears(1))
+                && !end.isBefore(start) && ChronoUnit.DAYS.between(start,end)<=92,
+                "请在今天至未来一年内选择连续不超过93天的日期");
+        db.one("SELECT id FROM ticket_goods WHERE tenant_id=? AND channel_id=? AND id=?" + (lock ? " FOR UPDATE" : ""),
+                db.tenant(),channelId,goodsId);
+        var rows = db.list("""
+                SELECT s.id,s.product_id,s.performance_date,s.session_time,s.price,p.price AS target_price
+                """ + PRICE_ROWS + """
+                  AND v.goods_id=? AND s.performance_date BETWEEN ? AND ? AND s.price<>p.price
+                ORDER BY s.product_id,s.performance_date,s.id
+                """ + (lock ? " FOR UPDATE" : ""), db.tenant(),channelId,Timestamp.valueOf(now),goodsId,
+                java.sql.Date.valueOf(start),java.sql.Date.valueOf(end));
+        return rows.stream().map(row -> new PriceChange(number(row,"id"),number(row,"productId"),
+                string(row,"performanceDate"),string(row,"sessionTime"),
+                Math.toIntExact(number(row,"price")),Math.toIntExact(number(row,"targetPrice")))).toList();
+    }
+
+    @Transactional(rollbackFor=Exception.class)
+    public int syncPrices(PriceSync request) {
+        // Lock and re-read both prices. A preview is never authority to set an arbitrary price.
+        var current = new HashMap<Long,PriceChange>();
+        for (var change : priceChanges(request.channelId(),request.goodsId(),request.startDate(),request.endDate(),true)) {
+            current.put(change.scheduleId(),change);
+        }
+        String stale = "选中的场次或价格已变化，请重新预览后再同步";
+        var groups = new TreeMap<Long,List<PriceChange>>();
+        for (var requested : request.changes()) {
+            var change = current.remove(requested.scheduleId());
+            require(requested.equals(change),stale);
+            groups.computeIfAbsent(change.productId(),ignored -> new ArrayList<>()).add(change);
+        }
+        int updated = 0;
+        for (var entry : groups.entrySet()) {
+            var changes = entry.getValue();
+            var args = new ArrayList<Object>();
+            args.add(changes.get(0).targetPrice());
+            args.add(db.tenant());
+            args.add(request.channelId());
+            args.add(entry.getKey());
+            args.add(Timestamp.valueOf(TicketScheduleService.now()));
+            for (var change : changes) args.add(change.scheduleId());
+            int count = db.update("""
+                    UPDATE ticket_schedule SET price=?
+                    WHERE tenant_id=? AND channel_id=? AND product_id=? AND enabled=true AND sale_end_at>?
+                    AND id IN (
+                    """ + String.join(",",Collections.nCopies(changes.size(),"?")) + ")",args.toArray());
+            require(count==changes.size(),stale);
+            updated += count;
+        }
+        return updated;
     }
     @Transactional(rollbackFor=Exception.class)
     public long save(Save r) {

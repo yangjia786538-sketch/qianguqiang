@@ -1,6 +1,7 @@
 package cn.iocoder.yudao.module.ticket.controller.admin;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
+import cn.iocoder.yudao.framework.security.core.service.SecurityFrameworkService;
 import cn.iocoder.yudao.framework.apilog.core.annotation.ApiAccessLog;
 import cn.iocoder.yudao.module.ticket.service.*;
 import cn.iocoder.yudao.module.pay.api.notify.dto.PayOrderNotifyReqDTO;
@@ -8,6 +9,8 @@ import jakarta.annotation.security.PermitAll;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDate;
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 import static cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils.getLoginUserId;
 
@@ -51,6 +54,16 @@ public class AdminTicketController {
     public CommonResult<?> goods(@RequestParam("channelId") long channelId) { return success(goods.list(channelId)); }
     @PostMapping("/goods/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
     public CommonResult<?> saveGoods(@Valid @RequestBody TicketGoodsService.Save req) { return success(goods.save(req)); }
+    @GetMapping("/goods/price-preview") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
+    public CommonResult<?> previewPrices(@RequestParam("channelId") long channelId,@RequestParam("goodsId") long goodsId,
+            @RequestParam("startDate") @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam("endDate") @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return success(goods.previewPrices(channelId,goodsId,startDate,endDate));
+    }
+    @PostMapping("/goods/price-sync") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
+    public CommonResult<?> syncPrices(@Valid @RequestBody TicketGoodsService.PriceSync req) {
+        return success(goods.syncPrices(req));
+    }
     @GetMapping("/product/list") @PreAuthorize("@ss.hasPermission('ticket:config:query')")
     public CommonResult<?> products(@RequestParam("channelId") long channelId) { return success(catalog.products(channelId)); }
     @PostMapping("/product/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
@@ -67,13 +80,19 @@ public class AdminTicketController {
     @PostMapping("/support/save") @PreAuthorize("@ss.hasPermission('ticket:config:update')")
     public CommonResult<?> saveSupport(@Valid @RequestBody TicketRequests.Support req) { return success(catalog.saveSupport(req)); }
     @org.springframework.beans.factory.annotation.Autowired private TicketUserService users;
+    @org.springframework.beans.factory.annotation.Autowired private SecurityFrameworkService permissions;
     @GetMapping("/user/list") @PreAuthorize("@ss.hasPermission('ticket:order:query')")
-    public CommonResult<?> users(@RequestParam(value="channelId",required=false) Long channelId,@RequestParam(value="keyword",required=false) String keyword,@RequestParam(value="page",defaultValue="1") int page,@RequestParam(value="pageSize",defaultValue="20") int pageSize) { return success(users.list(channelId,keyword,page,pageSize)); }
+    public CommonResult<?> users(@RequestParam(value="channelId",required=false) Long channelId,@RequestParam(value="keyword",required=false) String keyword,@RequestParam(value="page",defaultValue="1") int page,@RequestParam(value="pageSize",defaultValue="20") int pageSize) {
+        return success(users.list(channelId,keyword,page,pageSize,permissions.hasPermission("ticket:order:visitor")));
+    }
     @GetMapping("/user/orders") @PreAuthorize("@ss.hasPermission('ticket:order:query')")
     public CommonResult<?> userOrders(@RequestParam("channelId") long channelId,@RequestParam("userId") long userId,@RequestParam(value="page",defaultValue="1") int page) { return success(users.orders(channelId,userId,page)); }
     @GetMapping("/order/list") @PreAuthorize("@ss.hasPermission('ticket:order:query')")
     public CommonResult<?> orders(@RequestParam(value="channelId",required=false) Long channelId,@RequestParam(value="suffix",required=false) String suffix,
-            @RequestParam(value="pickupType",required=false) String pickupType,@RequestParam(value="page",defaultValue="1") int page) { return success(orders.adminOrders(channelId,suffix,pickupType,page)); }
+            @RequestParam(value="pickupType",required=false) String pickupType,@RequestParam(value="page",defaultValue="1") int page,
+            @RequestParam(value="orderNo",required=false) String orderNo,@RequestParam(value="productName",required=false) String productName) {
+        return success(orders.adminOrders(channelId,suffix,pickupType,page,orderNo,productName));
+    }
     @PostMapping("/order/pickup") @PreAuthorize("@ss.hasPermission('ticket:order:pickup')")
     public CommonResult<?> pickup(@RequestParam("id") String id) { orders.pickup(id,getLoginUserId()); return success(true); }
     @PostMapping("/notify-paid") @PermitAll

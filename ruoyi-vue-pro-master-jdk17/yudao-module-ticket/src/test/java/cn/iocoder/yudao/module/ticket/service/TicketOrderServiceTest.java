@@ -72,6 +72,7 @@ class TicketOrderServiceTest {
         var apps=mock(PayAppService.class); var channels=mock(PayChannelService.class);
         when(apps.validPayApp("app1")).thenReturn(new PayAppDO().setId(10L));
         var config=mock(WxPayClientConfig.class);
+        when(config.getCredentialRef()).thenReturn(null); // legacy direct credentials, not a managed tenant reference
         when(config.getAppId()).thenReturn(APP); when(config.getMchId()).thenReturn("mch1");
         when(channels.validPayChannel(10L,"wx_lite")).thenReturn(new PayChannelDO().setId(100L).setConfig(config));
         payments=new ConcurrentHashMap<>(); var sequence=new AtomicLong(1000);

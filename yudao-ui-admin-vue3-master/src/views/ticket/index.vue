@@ -163,11 +163,13 @@
                   }}</el-tag></template
                 ></el-table-column
               >
-              <el-table-column label="业务管理" min-width="280"
+              <el-table-column label="业务管理" min-width="326"
                 ><template #default="{ row }"
                   ><div class="app-row-actions"
                     ><el-button link type="primary" @click="manageChannel(row.id, 'home')"
                       >首页</el-button
+                    ><el-button link type="primary" @click="manageChannel(row.id, 'agreements')"
+                      >协议</el-button
                     ><el-button link type="primary" @click="manageChannel(row.id, 'products')"
                       >门票</el-button
                     ><el-button
@@ -216,6 +218,16 @@
             :key="channelId"
             :channel-id="channelId" /><el-empty v-else-if="!channelId" description="请先选择小程序"
         /></el-tab-pane>
+        <el-tab-pane v-if="canConfigure" label="协议管理" name="agreements">
+          <TicketAgreements
+            v-if="channelId && tab === 'agreements'"
+            :key="channelId"
+            ref="agreementsRef"
+            :channel-id="channelId"
+            :channels="channels"
+          />
+          <el-empty v-else-if="!channelId" description="请先选择要管理协议的小程序" />
+        </el-tab-pane>
         <el-tab-pane v-if="canConfigure" label="门票管理" name="products">
           <el-empty v-if="!channelId" description="请先在上方选择小程序" />
           <template v-else>
@@ -317,6 +329,14 @@
             ></div
           >
           <el-form class="order-filters" inline @submit.prevent="searchOrders">
+            <el-form-item>
+              <el-input v-model="orderNo" clearable maxlength="80" aria-label="搜索订单号"
+                placeholder="订单号（支持部分匹配）" @keyup.enter="searchOrders" />
+            </el-form-item>
+            <el-form-item>
+              <el-input v-model="productName" clearable maxlength="80" aria-label="搜索门票名称"
+                placeholder="门票名称（支持关键词）" @keyup.enter="searchOrders" />
+            </el-form-item>
             <el-form-item label="取票查询">
               <el-select
                 v-model="pickupType"
@@ -375,7 +395,6 @@
               prop="id"
               width="170"
               class-name="order-id-cell"
-              show-overflow-tooltip
             />
             <el-table-column label="门票 / 场次" min-width="220" class-name="order-product-cell"
               ><template #default="{ row }"
@@ -771,9 +790,9 @@ import {
   registerTicketNavigation,
   type TicketSection
 } from '@/config/ticketNavigation'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import type { FormInstance, FormItemRule } from 'element-plus'
-import { Plus, ArrowLeft, ArrowRight, Shop, Picture } from '@element-plus/icons-vue'
+import { Plus, ArrowLeft, Shop, Picture } from '@element-plus/icons-vue'
 import { UploadImg } from '@/components/UploadFile'
 import { checkPermi } from '@/utils/permission'
 import * as api from '@/api/ticket'
@@ -781,6 +800,7 @@ import TicketSchedulePanel from './TicketSchedulePanel.vue'
 import TicketGoodsManager from './TicketGoodsManager.vue'
 import TicketCalendarOverview from './TicketCalendarOverview.vue'
 import TicketRefundPanel from './TicketRefundPanel.vue'
+import TicketAgreements from './TicketAgreements.vue'
 import TicketHomeSettings from './TicketHomeSettings.vue'
 import TicketPaymentSettings from './TicketPaymentSettings.vue'
 const refundStatusLabels: Record<string, string> = {
@@ -794,9 +814,11 @@ const refundStatusLabels: Record<string, string> = {
 const route = useRoute()
 const goodsEditing = ref(false)
 const goodsManagerRef = ref<InstanceType<typeof TicketGoodsManager>>()
+const agreementsRef = ref<InstanceType<typeof TicketAgreements>>()
 const paymentSettingsRef = ref<InstanceType<typeof TicketPaymentSettings>>()
 async function navigateMenu(target: string) {
   if (saving.value || target === tab.value) return
+  if (tab.value === 'agreements' && agreementsRef.value && !(await agreementsRef.value.leave())) return
   if (goodsEditing.value && !(await goodsManagerRef.value?.leaveEditor())) return
   if (tab.value === 'payments' && !(await paymentSettingsRef.value?.leave())) return
   if (target === 'channels') showApps()
@@ -931,6 +953,8 @@ const scheduleProduct = ref<api.Product>()
 const supports = ref<api.Support[]>([])
 const orders = ref<api.TicketOrder[]>([])
 const suffix = ref('')
+const orderNo = ref('')
+const productName = ref('')
 const pickupType = ref('')
 const page = ref(1)
 const loading = ref(false)
@@ -1005,6 +1029,8 @@ async function loadOrders() {
   try {
     const result = await api.getOrders({
       channelId: channelId.value,
+      orderNo: orderNo.value.trim() || undefined,
+      productName: productName.value.trim() || undefined,
       suffix: suffix.value.trim().toUpperCase() || undefined,
       pickupType: pickupType.value || undefined,
       page: page.value
@@ -1087,6 +1113,8 @@ async function loadChannels() {
   }
 }
 async function resetSearch() {
+  orderNo.value = ''
+  productName.value = ''
   suffix.value = ''
   pickupType.value = ''
   await searchOrders()
@@ -1105,6 +1133,8 @@ function clearWorkspace() {
   productError.value = ''
   supportError.value = ''
   ordersError.value = ''
+  orderNo.value = ''
+  productName.value = ''
   suffix.value = ''
   pickupType.value = ''
   page.value = 1
@@ -1137,6 +1167,7 @@ async function showAllOrders() {
 }
 async function manageChannel(id: number, target: string = 'products') {
   if (saving.value || !canConfigure.value || !channels.value.some((c) => c.id === id)) return
+  if (tab.value === 'agreements' && agreementsRef.value && !(await agreementsRef.value.leave())) return
   clearWorkspace()
   channelId.value = id
   tab.value = target
@@ -2453,6 +2484,8 @@ small {
   font-size: 12px;
 }
 .orders-active :deep(.order-id-cell) {
+  overflow-wrap: anywhere;
+  user-select: text;
   font-size: 12px;
   color: #87928b;
   font-variant-numeric: tabular-nums;

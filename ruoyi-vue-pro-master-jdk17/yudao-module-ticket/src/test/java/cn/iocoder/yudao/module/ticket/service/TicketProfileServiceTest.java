@@ -35,12 +35,12 @@ class TicketProfileServiceTest {
         var redis=mock(StringRedisTemplate.class); counter=mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(counter); when(counter.increment(anyString())).thenReturn(1L);
         when(wechat.exchange(anyMap(),anyString())).thenReturn(new TicketWechatPhoneClient.Phone("13800138000","86"));
-        service=new TicketProfileService(db,wechat,members,redis);
+        service=new TicketProfileService(db,wechat,members,redis,new TicketAgreementService(db,new com.fasterxml.jackson.databind.ObjectMapper()));
     }
     @AfterEach void cleanup() { TenantContextHolder.clear(); }
     @Test void phoneAuthorizationPreservesIdentityAndReturnsOnlyAMaskedNumber() {
         assertEquals(false,service.profile(APP,10).get("phoneBound"));
-        var profile=service.bind(APP,10,"one-time-phone-code");
+        var profile=service.bind(APP,10,"one-time-phone-code",0L,true);
         assertEquals(APP,profile.get("appid")); assertEquals(true,profile.get("phoneBound"));
         assertEquals("138****8000",profile.get("mobileMasked")); assertFalse(profile.toString().contains("13800138000"));
         var row=db.one("SELECT * FROM ticket_identity WHERE id=10");
@@ -49,7 +49,7 @@ class TicketProfileServiceTest {
         verify(members,never()).getUserByMobile(anyString());
     }
     @Test void samePhoneAcrossProgramsDoesNotMergeTheirAccounts() {
-        service.bind(APP,10,"code-A"); service.bind(OTHER,20,"code-B");
+        service.bind(APP,10,"code-A",0L,true); service.bind(OTHER,20,"code-B",0L,true);
         assertEquals(2L,TicketStore.number(db.one("SELECT COUNT(*) AS n FROM ticket_identity"),"n"));
         assertEquals(10L,TicketStore.number(db.one("SELECT id FROM ticket_identity WHERE channel_id=1"),"id"));
         assertEquals(20L,TicketStore.number(db.one("SELECT id FROM ticket_identity WHERE channel_id=2"),"id"));
@@ -57,30 +57,30 @@ class TicketProfileServiceTest {
         verify(members,never()).getUserByMobile(anyString());
     }
     @Test void crossProgramOrMissingIdentityIsRejectedBeforeExchangingCodes() {
-        assertThrows(RuntimeException.class,() -> service.bind(OTHER,10,"code"));
+        assertThrows(RuntimeException.class,() -> service.bind(OTHER,10,"code",0L,true));
         assertThrows(RuntimeException.class,() -> service.profile(APP,20));
-        assertThrows(RuntimeException.class,() -> service.bind(APP,99,"code"));
+        assertThrows(RuntimeException.class,() -> service.bind(APP,99,"code",0L,true));
         verifyNoInteractions(wechat);
     }
     @Test void disabledMemberOrProgramCannotReadOrBindPhone() {
         when(members.getUser(10L)).thenReturn(MemberUserDO.builder().status(1).build());
-        assertThrows(RuntimeException.class,() -> service.bind(APP,10,"code"));
+        assertThrows(RuntimeException.class,() -> service.bind(APP,10,"code",0L,true));
         db.update("UPDATE ticket_channel SET enabled=false WHERE id=2");
         assertThrows(RuntimeException.class,() -> service.profile(OTHER,20));
         verifyNoInteractions(wechat);
     }
     @Test void failedExchangeAndEmptyCodeDoNotChangeBinding() {
         when(wechat.exchange(anyMap(),anyString())).thenThrow(new RuntimeException("fixture remote failure"));
-        assertThrows(RuntimeException.class,() -> service.bind(APP,10,"code"));
+        assertThrows(RuntimeException.class,() -> service.bind(APP,10,"code",0L,true));
         assertEquals(false,service.profile(APP,10).get("phoneBound"));
-        assertThrows(RuntimeException.class,() -> service.bind(APP,10,""));
+        assertThrows(RuntimeException.class,() -> service.bind(APP,10,"",0L,true));
         assertNull(db.one("SELECT phone_verified_at FROM ticket_identity WHERE id=10").get("phoneVerifiedAt"));
     }
     @Test void rateLimitAndTenantBoundaryFailBeforeCallingWechat() {
         when(counter.increment(anyString())).thenReturn(6L);
-        assertThrows(RuntimeException.class,() -> service.bind(APP,10,"code"));
+        assertThrows(RuntimeException.class,() -> service.bind(APP,10,"code",0L,true));
         TenantContextHolder.setTenantId(2L);
-        assertThrows(RuntimeException.class,() -> service.bind(APP,10,"code"));
+        assertThrows(RuntimeException.class,() -> service.bind(APP,10,"code",0L,true));
         verifyNoInteractions(wechat);
     }
 }

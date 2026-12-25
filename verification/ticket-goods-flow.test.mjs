@@ -14,9 +14,25 @@ function setup(savedGoods){
  const goods=savedGoods||{channelId:1,name:'千古情演出门票',description:'现场领取纸质票',coverUrl:'',dimensions:[{name:'演出场次',values:[]},{name:'区域位置',values:[]},{name:'门票类别',values:[]}],variants:[],enabled:false};
  const context=vm.createContext({exports:{},defineProps:()=>({goods,initialStep:0}),defineEmits:()=>((...args)=>events.push(args)),defineExpose:()=>{},require:(name)=>name==='vue'?vue:name==='./goods-specs'?specs:name==='@/api/ticket'?{saveGoods:async data=>{calls.push(data);if(rejectSave)throw Error('保存失败测试');return 7;}}:name==='element-plus'?{ElMessage:{warning:x=>messages.push(x),success:x=>messages.push(x)},ElMessageBox:{confirm:async()=>{if(cancelClose)throw Error('cancel');}}}:{}});
  vm.runInContext(compile(script+'\nglobalThis.state={defaultAreas,addDefaultArea,addDefaultAreas,areaPriceGroups,enablePriceUpdate,setScheduleUpdate,ticketRows,uniformTicketSettings,updateTicketGroup,reviewPublish,publishSummary,readyCount,simple,toggleEditingMode,model,step,error,inputs,rows,selected,batchPrice,batchStock,dateRange,applySchedule,previewSelection,previewVariant,addValue,removeValue,go,confirmSpecs,selectionChange,batch,save,close};'),context);
- Object.assign(context.state,vm.runInContext('({advancedSettings,priceTab,toggleAdvancedSettings,areaPriceRows,sessionOpen,sessionBusy,sessionRef,sessionInitialTime,openSessionInline})',context));
+ Object.assign(context.state,vm.runInContext('({advancedSettings,priceTab,toggleAdvancedSettings,areaPriceRows,sessionOpen,sessionBusy,sessionRef,sessionInitialTime,openSessionInline,priceOnly})',context));
  return {s:context.state,calls,events,messages,fail:()=>{rejectSave=true;},cancel:()=>{cancelClose=true;}};
 }
+test('price-only edit opens preview after saving the base price without overwriting inventory or package details',async()=>{
+ const ticket=savedTicket();
+ Object.assign(ticket.variants[0],{unit:'套',adultCount:2,discountCount:0});
+ const {s,calls,events}=setup(ticket);
+ s.priceOnly.value=true;
+ s.updateTicketGroup(s.areaPriceRows.value[0].key,'yuan',260);
+ await s.save(true);
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].variants[0].price,26000);
+ assert.equal(calls[0].variants[0].unit,'套');
+ assert.equal(calls[0].variants[0].adultCount,2);
+ assert.equal(calls[0].variants[0].stock,ticket.variants[0].stock);
+ assert.equal(calls[0].applySchedule,false);
+ assert.equal(calls[0].overwrite,false);
+ assert.ok(events.some(e=>e[0]==='saved' && e[1]===ticket.id));
+});
 async function configure(s){s.go(1);assert.equal(s.step.value,1);for(const [i,value] of [[0,'13:00'],[0,'15:00'],[1,'贵宾席'],[1,'尊宾席'],[2,'成人票'],[2,'儿童票']]){s.inputs.value[i]=value;s.addValue(i);await vue.nextTick();}s.go(2);assert.equal(s.rows.value.length,8);s.selectionChange(s.rows.value);s.batchPrice.value=180;s.batch('price');s.batchStock.value=100;s.batch('stock');s.dateRange.value=['2026-12-01','2026-12-31'];await vue.nextTick();}
 function savedTicket(){return {id:9,channelId:1,name:'千古情',description:'现场取票',coverUrl:'',dimensions:[{name:'演出场次',values:['13:00']},{name:'区域位置',values:['贵宾席']},{name:'门票类别',values:['成人票']}],variants:[{id:11,values:['13:00','贵宾席','成人票'],price:18000,stock:10,enabled:true,unit:'张',adultCount:1,discountCount:0,eligibility:''}],enabled:true};}
 

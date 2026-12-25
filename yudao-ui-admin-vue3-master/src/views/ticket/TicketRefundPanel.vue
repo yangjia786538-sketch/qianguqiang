@@ -42,12 +42,17 @@
               ><small class="subline">{{ row.orderId }}</small></template
             ></el-table-column
           >
-          <el-table-column label="取票人" min-width="170"
-            ><template #default="{ row }"
-              ><span>{{ row.guestNameMasked || '未登记' }}</span
-              ><small class="subline">{{ row.guestMobileMasked || '—' }}</small></template
-            ></el-table-column
-          >
+          <el-table-column label="取票人 / 手机号 / 身份证号" min-width="208">
+            <template #default="{ row }">
+              <TicketVisitorInfo
+                :order-id="row.orderId"
+                :name="row.guestNameMasked"
+                :mobile="row.guestMobileMasked"
+                :id-card="row.guestIdMasked"
+                purpose="后台退款记录核对取票人"
+              />
+            </template>
+          </el-table-column>
           <el-table-column label="退款金额" width="145"
             ><template #default="{ row }"
               ><strong>¥{{ yuan(row.amount) }}</strong
@@ -177,6 +182,7 @@
 </template>
 <script setup lang="ts">
 import { ticketDate } from './order-display'
+import TicketVisitorInfo from './TicketVisitorInfo.vue'
 import { ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as api from '@/api/ticket'

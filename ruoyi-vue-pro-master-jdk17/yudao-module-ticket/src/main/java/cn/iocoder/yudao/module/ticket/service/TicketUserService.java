@@ -10,6 +10,9 @@ public class TicketUserService {
     private final TicketStore db;
     public TicketUserService(TicketStore db) { this.db=db; }
     public Map<String,Object> list(Long channelId,String keyword,int page,int pageSize) {
+        return list(channelId,keyword,page,pageSize,false);
+    }
+    public Map<String,Object> list(Long channelId,String keyword,int page,int pageSize,boolean showMobile) {
         require(page>=1 && page<=10000 && Set.of(10,20,50).contains(pageSize),"分页参数不正确");
         String q=keyword==null?"":keyword.trim();
         require(q.length()<=60,"搜索内容不能超过60字");
@@ -29,7 +32,7 @@ public class TicketUserService {
             +"(SELECT COALESCE(SUM(CASE WHEN o.paid_at IS NOT NULL AND o.simulated_payment=false THEN o.amount-CASE WHEN o.refund_status='SUCCESS' THEN o.refund_amount ELSE 0 END ELSE 0 END),0)"+stats+") AS paid_amount"+from+" ORDER BY m.create_time DESC,i.id DESC LIMIT ? OFFSET ?";
         args.add(pageSize);args.add((page-1)*pageSize);
         var rows=db.list(sql,args.toArray());
-        for(var row:rows) {
+        if (!showMobile) for(var row:rows) {
             String mobile=string(row,"mobile");
             row.put("mobile",mobile.isBlank()?"":mobile.length()>=7?mobile.substring(0,3)+"****"+mobile.substring(mobile.length()-4):"****");
         }

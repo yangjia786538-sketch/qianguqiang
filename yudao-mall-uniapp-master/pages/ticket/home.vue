@@ -1,6 +1,9 @@
 <template>
   <view class="home-page" :class="{'still-home':!home.motion}">
-    <view class="stage-art-frame"><image class="stage-art" :src="imageFailed || !home.bannerUrl ? defaultPoster : home.bannerUrl" :style="imageStyle" mode="aspectFill" aria-hidden="true" @load="imageLoaded" @error="imageFailed=true" /></view>
+    <view class="stage-art-frame">
+      <image v-if="home.bannerUrl && !imageFailed" class="stage-art" :src="home.bannerUrl" :style="imageStyle" mode="aspectFill" aria-hidden="true" @load="imageLoaded" @error="imageFailed=true" />
+      <view v-else class="stage-placeholder" aria-hidden="true"><TicketIcon name="ticket" light :size="108" /></view>
+    </view>
     <view class="stage-shade" />
     <view v-if="home.showTitle" class="stage-header" :style="{ paddingTop: topInset + 'px' }"><view class="brand-pill"><text class="brand-text">{{ home.title }}</text></view></view>
     <view class="stage-mist mist-one" /><view class="stage-mist mist-two" />
@@ -22,9 +25,11 @@ import TicketNav from '@/ticket/TicketNav.vue';
 import { ref, computed } from 'vue';
 import { onShow, onHide, onResize } from '@dcloudio/uni-app';
 import { loadCatalog } from '@/ticket/api';
+import { usePageReads } from '@/ticket/price-refresh';
 import { readHomeCache, saveHomeCache } from '@/ticket/home-cache';
-const defaultPoster='/static/ticket/art/changan-hero-v1.jpg';
-const home=ref({bannerUrl:'',title:'千古情',subtitle:'赴一场穿越千年的相遇',showTitle:true,showSubtitle:true,imagePosition:50,motion:true,buttonText:'购买门票',targetProductId:null,...readHomeCache()});
+import TicketIcon from '@/ticket/TicketIcon.vue';
+const defaults = {bannerUrl:'',title:'演出门票',subtitle:'',showTitle:true,showSubtitle:true,imagePosition:50,motion:true,buttonText:'购买门票',targetProductId:null};
+const home = ref({...defaults,...readHomeCache()});
 const imageFailed=ref(false), natural=ref(null);
 const windowInfo=uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync();
 const viewport=ref({width:windowInfo.windowWidth,height:windowInfo.windowHeight});
@@ -37,13 +42,29 @@ function imageLoaded(event){if(event.detail.width>0 && event.detail.height>0)nat
 onResize(event=>{viewport.value={width:event.size.windowWidth,height:event.size.windowHeight};});
 const opening = ref(false);
 const topInset = ref(windowInfo.statusBarHeight || 20);
-let active = false;
+const reads = usePageReads(() => {});
 onShow(async () => {
-  active = true; opening.value = false;
+  const scope = reads.start();
+  opening.value = false;
   uni.showTabBar({ animation: false });
-  try { const catalog = await loadCatalog(); if(active){const next=catalog.home || {...home.value,bannerUrl:catalog.channel?.bannerUrl || '',title:catalog.channel?.name || '千古情'};if(next.bannerUrl!==home.value.bannerUrl){imageFailed.value=false;natural.value=null;}home.value={...home.value,...next};saveHomeCache(home.value);} } catch { /* Booking page provides catalog errors and retry without blocking the welcome screen. */ }
+  try {
+    const catalog = await loadCatalog(scope);
+    if (scope.cancelled) return;
+    const next = {
+      ...defaults, ...catalog.home,
+      title: catalog.home?.title || catalog.channel?.name || defaults.title,
+      bannerUrl: catalog.home?.bannerUrl || catalog.channel?.bannerUrl || '',
+    };
+    if (imageFailed.value || next.bannerUrl !== home.value.bannerUrl) {
+      imageFailed.value = false;
+      natural.value = null;
+    }
+    home.value = next;
+    saveHomeCache(next);
+  } catch { /* Keep the current app's cached homepage when offline. */ }
+  finally { reads.finish(scope); }
 });
-onHide(() => { active = false; uni.showTabBar({ animation: false }); });
+onHide(() => { uni.showTabBar({ animation: false }); });
 function purchase() {
   if (opening.value) return;
   opening.value = true;
@@ -68,6 +89,14 @@ function purchase() {
   inset: 0;
   overflow: hidden;
   animation: stage-breathe 20s ease-in-out infinite alternate;
+}
+
+.stage-placeholder {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 22%, #b34a37 0%, #731e24 47%, #1a0b0d 90%);
 }
 
 .stage-art {

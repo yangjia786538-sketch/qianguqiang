@@ -18,7 +18,12 @@ public class AppTicketController {
     private final TicketCatalogService catalog;
     private final TicketLoginService login;
     private final TicketOrderService orders;
-    public AppTicketController(TicketCatalogService catalog,TicketLoginService login,TicketOrderService orders) { this.catalog=catalog; this.login=login; this.orders=orders; }
+    private final TicketAgreementService agreements;
+    public AppTicketController(TicketCatalogService catalog,TicketLoginService login,TicketOrderService orders, TicketAgreementService agreements) {
+        this.catalog=catalog; this.login=login; this.orders=orders; this.agreements=agreements;
+    }
+    @GetMapping("/agreement") @PermitAll
+    public CommonResult<?> agreement(@RequestParam("appid") String appid) { return success(agreements.current(appid)); }
     @GetMapping("/payment-mode") @PermitAll
     public CommonResult<?> paymentMode() { return success(catalog.paymentMode()); }
     @GetMapping("/catalog") @PermitAll
@@ -28,14 +33,22 @@ public class AppTicketController {
     public CommonResult<?> calendar(@RequestParam String appid,@RequestParam long productId,@RequestParam String month) {
         return success(schedules.calendar(appid,productId,month));
     }
+    @GetMapping("/calendars") @PermitAll
+    public CommonResult<?> calendars(@RequestParam("appid") String appid,
+            @RequestParam("productIds") List<Long> productIds,@RequestParam("month") String month) {
+        return success(schedules.calendars(appid,productIds,month));
+    }
     @PostMapping("/login") @PermitAll
-    public CommonResult<?> login(@Valid @RequestBody TicketRequests.Login req) { return success(login.login(req,getClientIP())); }
+    public CommonResult<?> login(@Valid @RequestBody TicketRequests.Login req) {
+        agreements.validateConsent(req.appid(),req.agreementVersion(),req.accepted());
+        return success(login.login(req,getClientIP()));
+    }
     @org.springframework.beans.factory.annotation.Autowired private TicketProfileService profiles;
     @GetMapping("/profile")
     public CommonResult<?> profile(@RequestParam String appid) { return success(profiles.profile(appid,getLoginUserId())); }
     @PostMapping("/phone/bind")
     public CommonResult<?> bindPhone(@Valid @RequestBody TicketRequests.PhoneBind req) {
-        return success(profiles.bind(req.appid(),getLoginUserId(),req.code()));
+        return success(profiles.bind(req.appid(),getLoginUserId(),req.code(),req.agreementVersion(),req.accepted()));
     }
     @ExceptionHandler({org.springframework.web.bind.MethodArgumentNotValidException.class,org.springframework.http.converter.HttpMessageNotReadableException.class})
     public CommonResult<?> invalidInput(Exception ignored) { return CommonResult.error(400,"提交信息格式不正确，请核对必填项后重试"); }

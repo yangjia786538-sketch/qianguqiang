@@ -16,11 +16,15 @@
       <text class="catalog-count">共 {{ filtered.length }} 款</text>
     </view>
 
-    <view v-if="error" class="card empty-card">
+    <view v-if="error && products.length" class="refresh-warning">
+      <text>刷新失败，票价及余票待更新</text>
+      <button class="retry-btn" :disabled="loading" :loading="loading" @tap="load">刷新</button>
+    </view>
+    <view v-if="error && !products.length" class="card empty-card">
       <text class="empty-msg">{{ error }}</text>
       <button class="retry-btn" @tap="load">重新加载</button>
     </view>
-    <view v-else-if="loading" class="card empty-card">
+    <view v-else-if="loading && !products.length" class="card empty-card">
       <text class="empty-msg">正在加载可售门票…</text>
     </view>
     <view v-else-if="!filtered.length" class="card empty-card">
@@ -29,24 +33,23 @@
 
     <view v-for="p in filtered" :key="p.id" class="card ticket-card" @tap="choose(p)">
       <view class="ticket-cover">
-        <image class="cover-img" :src="failedCovers[p.id] ? poster : p.coverUrl || poster" mode="aspectFill" lazy-load @error="failedCovers[p.id]=true" />
+        <TicketCover :src="p.coverUrl" :banner="banner" mode="aspectFit" />
       </view>
       <view class="ticket-body">
-        <view class="ticket-head">
-          <text class="ticket-title">{{ ticketTitle(p) }}</text>
+        <text class="ticket-title">{{ ticketTitle(p) }}</text>
+        <view class="ticket-tags">
           <text class="ticket-tag">{{ p.scheduled ? '可选场次' : '指定场次' }}</text>
+          <text class="ticket-tag">现场取票</text>
         </view>
-        <text class="ticket-desc">{{ p.scheduled ? '在线选定日期、场次与座位区域 · 现场取纸质票' : '查看票种详情与须知 · 现场取纸质票' }}</text>
+        <text v-if="p.salesText" class="ticket-sales">已售 {{ p.salesText }}</text>
         <view class="ticket-footer">
-          <view class="price-wrap">
-            <text v-if="startingPrice(p) != null" class="ticket-price"><text class="currency">¥</text>{{ money(startingPrice(p)) }}<text class="price-unit">{{ p.scheduled ? ' 起' : ' /' + (p.unit || '张') }}</text></text>
-            <text v-else class="unavailable">暂未开放排期</text>
-            <view v-if="p.salesText" class="ticket-sales">
-              <text>已售</text>
-              <text class="sales-quantity">{{ p.salesText }}</text>
-            </view>
-          </view>
-          <button class="reserve-ticket" :disabled="!canBuy(p)" @tap.stop="choose(p)">{{ canBuy(p) ? '选票预订' : '暂不可订' }}</button>
+          <text
+            v-if="startingPrice(p) != null"
+            class="ticket-price"
+            :class="{ compact: displayPrice(startingPrice(p)).length > 5 }"
+          ><text class="currency">¥</text>{{ displayPrice(startingPrice(p)) }}<text class="price-unit">{{ p.scheduled ? '起' : '/' + (p.unit || '张') }}</text></text>
+          <text v-else class="unavailable">暂未开放排期</text>
+          <button class="reserve-ticket" :loading="opening === p.id" :disabled="!!opening || !canBuy(p)" @tap.stop="choose(p)">{{ canBuy(p) ? '选票预订' : '暂不可订' }}</button>
         </view>
       </view>
     </view>
@@ -61,24 +64,56 @@
 import TicketNav from '@/ticket/TicketNav.vue';
 // #endif
 import { ref, computed } from 'vue';
-import { onShow, onPullDownRefresh } from '@dcloudio/uni-app';
-import { loadCatalog, money } from '@/ticket/api';
+import { usePriceRefresh, usePageReads } from '@/ticket/price-refresh';
+import TicketCover from '@/ticket/TicketCover.vue';
+import { loadCatalog, recentCatalog } from '@/ticket/api';
+import { displayPrice } from '@/ticket/booking';
 import { groupCatalogProducts } from '@/ticket/catalog';
 import { canBuy, startingPrice } from '@/ticket/presentation';
 
-const poster = '/static/ticket/art/changan-hero-v1.jpg';
-const ticketTitle = p => p.name.split(' · ')[0];
-const failedCovers = ref({});
+const banner = ref('');
+const ticketTitle = p => p.goodsName || p.name.split(' · ')[0];
 const simulatedPayment = ref(false); const products = ref([]); const availableOnly = ref(false); const loading = ref(false); const error = ref('');
 const filtered = computed(() => products.value.filter(p => !availableOnly.value || canBuy(p)));
+const opening = ref(null);
+const reads = usePageReads(() => { loading.value = false; });
 async function load() {
   if (loading.value) return;
-  loading.value = true; error.value = '';
-  try { const catalog = await loadCatalog(); products.value = groupCatalogProducts(catalog.products); simulatedPayment.value = Boolean(catalog.simulatedPayment); } catch (e) { error.value = e.message === '记录不存在或不可访问' ? '当前小程序尚未启用，请在后台添加小程序并上架门票' : e.message; }
-  finally { loading.value = false; uni.stopPullDownRefresh(); }
+  const scope = reads.start();
+  loading.value = true;
+  if (!products.value.length) error.value = '';
+  try {
+    const catalog = await loadCatalog(scope);
+    if (scope.cancelled) return;
+    products.value = groupCatalogProducts(catalog.products);
+    error.value = '';
+    banner.value = catalog.home?.bannerUrl || catalog.channel?.bannerUrl || '';
+    simulatedPayment.value = Boolean(catalog.simulatedPayment);
+  } catch (e) {
+    if (scope.cancelled) return;
+    const cached = e.kind && recentCatalog();
+    if (cached) {
+      products.value = groupCatalogProducts(cached.products);
+      banner.value = cached.bannerUrl;
+      simulatedPayment.value = Boolean(cached.simulatedPayment);
+    } else if (!e.kind) {
+      products.value = [];
+    }
+    error.value = e.message === '记录不存在或不可访问' ? '当前小程序尚未启用，请在后台添加小程序并上架门票' : e.message || '门票加载失败，请重试';
+  } finally {
+    reads.finish(scope);
+  }
 }
-function choose(p) { if (canBuy(p)) uni.navigateTo({ url: `/pages/ticket/buy?id=${p.id}` }); }
-onShow(load); onPullDownRefresh(load);
+function choose(p) {
+  if (opening.value || !canBuy(p)) return;
+  opening.value = p.id;
+  uni.navigateTo({
+    url: `/pages/ticket/buy?id=${p.id}`,
+    fail: () => uni.showToast({ title: '页面打开失败，请重试', icon: 'none' }),
+    complete: () => { opening.value = null; },
+  });
+}
+usePriceRefresh(load);
 </script>
 <style scoped>
 .tickets-page.page {
@@ -131,6 +166,18 @@ onShow(load); onPullDownRefresh(load);
   font-size: 22rpx;
 }
 
+.refresh-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20rpx;
+  padding: 10rpx 16rpx;
+  border-radius: 16rpx;
+  color: #834B25;
+  background: #FFF7EB;
+  font-size: 24rpx;
+}
+
 .empty-card {
   padding: 96rpx 36rpx;
   text-align: center;
@@ -159,134 +206,117 @@ onShow(load); onPullDownRefresh(load);
 }
 
 .ticket-card {
-  margin-bottom: 20rpx;
+  display: flex;
+  gap: 26rpx;
+  padding: 24rpx;
+  margin-bottom: 22rpx;
+  border-radius: 28rpx;
+  box-shadow: 0 6rpx 24rpx rgba(52, 37, 24, 0.055);
 }
 
 .ticket-card:active {
-  opacity: 0.96;
+  background: #FFFCFA;
 }
 
 .ticket-cover {
-  width: 100%;
-  height: 360rpx;
-  background: #ECEEF2;
+  flex: none;
+  align-self: center;
+  width: 216rpx;
+  height: 288rpx;
+  border-radius: 18rpx;
   overflow: hidden;
-}
-
-.cover-img {
-  display: block;
-  width: 100%;
-  height: 100%;
+  background: #F4F2EE;
 }
 
 .ticket-body {
-  padding: 28rpx 30rpx 26rpx;
-}
-
-.ticket-head {
+  flex: 1;
+  min-width: 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
+  flex-direction: column;
+  padding: 4rpx 0;
 }
 
 .ticket-title {
-  font-size: 34rpx;
+  font-size: 35rpx;
   font-weight: 600;
-  color: #1D2129;
-  line-height: 1.35;
+  color: #242320;
+  line-height: 1.36;
+  word-break: break-all;
+}
+
+.ticket-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 16rpx;
 }
 
 .ticket-tag {
-  flex-shrink: 0;
-  padding: 4rpx 14rpx;
+  padding: 4rpx 12rpx;
   border-radius: 8rpx;
-  background: #F2F3F5;
-  color: #4E5969;
-  font-size: 21rpx;
-  line-height: 1.5;
+  background: #FBF4E9;
+  color: #885925;
+  font-size: 22rpx;
+  line-height: 1.45;
 }
 
-.ticket-desc {
-  display: block;
-  margin-top: 10rpx;
+.ticket-sales {
+  margin-top: 16rpx;
+  color: #787570;
   font-size: 24rpx;
-  color: #86909C;
-  line-height: 1.55;
+  line-height: 1.4;
 }
 
 .ticket-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 20rpx;
-  margin-top: 24rpx;
+  gap: 12rpx;
+  margin-top: auto;
   padding-top: 22rpx;
-  border-top: 1rpx solid #F0F1F5;
-}
-
-.price-wrap {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8rpx 14rpx;
-}
-
-.ticket-sales {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6rpx;
-  padding: 4rpx 10rpx;
-  border-radius: 8rpx;
-  background: #F8ECE8;
-  color: #754438;
-  font-size: 26rpx;
-  font-weight: 500;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.sales-quantity {
-  color: #A82424;
-  font-weight: 700;
 }
 
 .ticket-price {
   color: #B32424;
-  font-size: 38rpx;
-  font-weight: 600;
-  line-height: 1.2;
+  font-size: 44rpx;
+  font-weight: 650;
+  line-height: 1.15;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
+.ticket-price.compact {
+  font-size: 35rpx;
+}
+
 .currency {
-  font-size: 24rpx;
-  margin-right: 4rpx;
+  font-size: 28rpx;
+  margin-right: 3rpx;
 }
 
 .price-unit {
+  margin-left: 6rpx;
   font-size: 22rpx;
-  color: #86909C;
+  color: #787570;
   font-weight: 400;
 }
 
 .unavailable {
-  color: #86909C;
-  font-size: 25rpx;
+  color: #787570;
+  font-size: 24rpx;
 }
 
 .reserve-ticket {
-  flex-shrink: 0;
-  margin: 0;
-  padding: 0 34rpx;
-  height: 68rpx;
-  line-height: 68rpx;
-  border-radius: 34rpx;
+  flex: none;
+  margin: 0 0 0 auto;
+  padding: 0 26rpx;
+  height: 76rpx;
+  line-height: 76rpx;
+  border-radius: 40rpx;
   background: #B32424;
   color: #FFFFFF;
-  font-size: 26rpx;
+  font-size: 27rpx;
   font-weight: 500;
 }
 
@@ -295,12 +325,7 @@ onShow(load); onPullDownRefresh(load);
 }
 
 .reserve-ticket[disabled] {
-  color: #C9CDD4;
-  background: #F2F3F5;
+  color: #85817B;
+  background: #F2F2F1;
 }
-
-.guide-row:active {
-  opacity: 0.75;
-}
-
 </style>

@@ -40,6 +40,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   Shop,
   Picture,
+  Document,
   Ticket,
   Calendar,
   List,
@@ -70,6 +71,12 @@ const items = computed(() =>
       key: 'home' as const,
       label: '首页设置',
       icon: Picture,
+      permission: 'ticket:config:query'
+    },
+    {
+      key: 'agreements' as const,
+      label: '协议管理',
+      icon: Document,
       permission: 'ticket:config:query'
     },
     {

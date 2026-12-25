@@ -5,6 +5,7 @@
   <artifactId>yudao-module-ticket</artifactId>
   <description>千古情：多小程序统一售票</description>
   <dependencies>
+    <dependency><groupId>org.jsoup</groupId><artifactId>jsoup</artifactId></dependency>
     <dependency><groupId>cn.iocoder.boot</groupId><artifactId>yudao-module-member</artifactId><version>${revision}</version></dependency>
     <dependency><groupId>cn.iocoder.boot</groupId><artifactId>yudao-module-pay</artifactId><version>${revision}</version></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></dependency>

@@ -9,9 +9,17 @@
         v-model="orderNo"
         aria-label="搜索订单号"
         clearable
-        placeholder="输入或粘贴订单号"
+        placeholder="订单号（支持部分匹配）"
         maxlength="80"
         class="order-search"
+      />
+      <el-input
+        v-model="productName"
+        aria-label="搜索门票名称"
+        clearable
+        placeholder="门票名称（支持关键词）"
+        maxlength="80"
+        class="product-search"
       />
       <el-date-picker
         v-model="dates"
@@ -37,7 +45,7 @@
       class="report-table"
       empty-text="暂无符合条件的订单"
     >
-      <el-table-column label="门票 / 订单" min-width="265"
+      <el-table-column label="门票 / 订单" min-width="220"
         ><template #default="{ row }"
           ><el-button class="product-link" link @click="openOrder(row)">{{
             row.productName
@@ -45,42 +53,48 @@
           ><small class="order-id">{{ row.id }}</small></template
         ></el-table-column
       >
-      <el-table-column label="来源小程序" min-width="140" show-overflow-tooltip
+      <el-table-column label="来源小程序" min-width="118"
         ><template #default="{ row }">{{
           row.channelName || channelName(row.channelId)
         }}</template></el-table-column
       >
-      <el-table-column label="演出时间" width="158"
+      <el-table-column label="演出时间" width="142"
         ><template #default="{ row }"
           ><span>{{ performanceText(row) }}</span
           ><small>{{ row.quantity }}{{ row.unit || '张' }}</small></template
         ></el-table-column
       >
-      <el-table-column label="游客" width="145"
-        ><template #default="{ row }"
-          ><span>{{ row.guestNameMasked || '未登记' }}</span
-          ><small>{{ row.guestMobileMasked || '—' }}</small></template
-        ></el-table-column
-      >
-      <el-table-column label="订单金额" width="115" align="right"
+      <el-table-column label="取票人 / 手机号 / 身份证号" width="208">
+        <template #default="{ row }">
+          <TicketVisitorInfo
+            :order-id="row.id"
+            :name="row.guestNameMasked"
+            :mobile="row.guestMobileMasked"
+            :id-card="row.guestIdMasked"
+            purpose="后台订单查询核对取票人"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="订单金额" width="108" align="right"
         ><template #default="{ row }"
           ><strong class="amount">¥{{ ticketMoney(row.amount) }}</strong
           ><small>{{ row.simulatedPayment ? '模拟支付' : '微信支付' }}</small></template
         ></el-table-column
       >
-      <el-table-column label="状态" width="116"
+      <el-table-column label="状态" width="103"
         ><template #default="{ row }"
           ><el-tag :type="orderStatusType(row)" size="small">{{
             orderStatus(row)
           }}</el-tag></template
         ></el-table-column
       >
-      <el-table-column label="下单时间" width="155"
-        ><template #default="{ row }">{{
-          ticketDate(row.createdAt, true)
-        }}</template></el-table-column
-      >
-      <el-table-column label="操作" width="125" fixed="right"
+      <el-table-column label="下单时间" width="108">
+        <template #default="{ row }">
+          <span>{{ ticketDate(row.createdAt) }}</span>
+          <small>{{ ticketDate(row.createdAt, true).slice(11) }}</small>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="110" fixed="right"
         ><template #default="{ row }"
           ><el-button link type="primary" @click="openOrder(row)">详情</el-button
           ><el-button
@@ -112,6 +126,7 @@ import download from '@/utils/download'
 import { checkPermi } from '@/utils/permission'
 import type { Channel, TicketOrder } from '@/api/ticket'
 import TicketOrderDialog from './TicketOrderDialog.vue'
+import TicketVisitorInfo from './TicketVisitorInfo.vue'
 import {
   canStartRefund,
   orderStatus,
@@ -123,6 +138,7 @@ import {
 const props = defineProps<{ channelId?: number; channels?: Channel[] }>()
 const dates = ref<string[]>([]),
   orderNo = ref(''),
+  productName = ref(''),
   state = ref('ALL'),
   page = ref(1)
 const rows = ref<TicketOrder[]>([]),
@@ -142,6 +158,7 @@ const params = () => ({
   start: dates.value?.[0],
   end: dates.value?.[1],
   orderNo: orderNo.value.trim(),
+  productName: productName.value.trim(),
   state: state.value
 })
 function openOrder(row: TicketOrder, refund = false) {
@@ -181,6 +198,7 @@ function search() {
 function reset() {
   dates.value = []
   orderNo.value = ''
+  productName.value = ''
   state.value = 'ALL'
   return search()
 }
@@ -220,7 +238,10 @@ h2 {
   margin-bottom: 16px;
 }
 .order-search {
-  width: 280px;
+  width: 238px;
+}
+.product-search {
+  width: 210px;
 }
 .state-filter {
   width: 130px;
@@ -239,8 +260,15 @@ h2 {
 }
 .report-table :deep(.cell) {
   line-height: 1.6;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.report-table :deep(.el-button + .el-button) {
+  margin-left: 8px;
 }
 .product-link {
+  height: auto;
+  max-width: 100%;
   font-size: 13px;
   font-weight: 600;
   text-align: left;
@@ -254,9 +282,10 @@ h2 {
   font-size: 12px;
 }
 .order-id {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font-variant-numeric: tabular-nums;
 }
 .amount {
   font-size: 15px;

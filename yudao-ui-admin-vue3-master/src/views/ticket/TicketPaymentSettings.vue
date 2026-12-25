@@ -1,19 +1,19 @@
 <template>
   <section v-loading="loading" class="payment-settings">
     <div class="heading"
-      ><div><h2>微信支付</h2><p>统一配置收款商户，在此保存并启用真实支付。</p></div
+      ><div><h2>微信支付</h2><p>管理收款资料，按小程序指定新订单的收款商户。</p></div
       ><div class="heading-actions"
         ><el-tag v-if="state" :type="state.simulated ? 'warning' : 'success'">{{
           state.simulated ? '模拟支付' : '真实支付已启用'
         }}</el-tag
-        ><el-button :disabled="busy || dirty" @click="check">检查配置</el-button></div
+        ><el-button :disabled="busy || dirty || adding" @click="check">检查配置</el-button></div
       ></div
     >
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon class="notice"
       ><el-button v-if="!state" link @click="load">重新加载</el-button></el-alert
     >
     <template v-if="state">
-      <div class="merchant-panel">
+      <div ref="merchantPanel" class="merchant-panel">
         <div class="panel-heading"
           ><div
             ><span class="step">01</span><h3>收款商户</h3
@@ -27,7 +27,41 @@
             >参数获取说明 ↗</el-link
           ></div
         >
-        <el-form label-position="top" :disabled="busy || !canEdit" @submit.prevent="save(false)">
+        <div class="merchant-picker">
+          <span>{{ adding ? '新增商户' : '编辑商户' }}</span>
+          <el-select
+            v-if="!adding && state.merchants.length"
+            :model-value="state.merchantId"
+            aria-label="编辑商户"
+            filterable
+            :disabled="busy"
+            @change="chooseMerchant"
+          >
+            <el-option
+              v-for="m in state.merchants"
+              :key="m.merchantId"
+              :value="m.merchantId"
+              :label="m.merchantName + ' · ' + m.merchantId"
+            />
+          </el-select>
+          <span v-else class="picker-hint">{{
+            adding ? '保存后可在下方关联小程序，现有收款不变。' : '请先保存第一个收款商户。'
+          }}</span>
+          <el-button
+            v-if="canEdit && state.merchants.length"
+            :disabled="busy"
+            plain
+            type="primary"
+            @click="chooseMerchant(adding ? previousMerchant : 'new')"
+            >{{ adding ? '取消新增' : '＋ 新增商户' }}</el-button
+          >
+        </div>
+        <el-form
+          :key="adding ? 'new' : state.merchantId"
+          label-position="top"
+          :disabled="busy || !canEdit"
+          @submit.prevent="save(false)"
+        >
           <div class="form-grid">
             <el-form-item label="商户名称" required
               ><el-input
@@ -42,11 +76,11 @@
                 :disabled="state.merchantLocked"
                 maxlength="20"
               /><small v-if="state.merchantLocked"
-                >已有收款关联，商户号已锁定。</small
+                >商户号用于识别原订单。如需更换，请新增商户后在下方切换。</small
               ></el-form-item
             >
             <el-form-item label="后台HTTPS域名" required
-              ><el-input v-model="form.publicBaseUrl" placeholder="https://admin.xaygn.cn" /><small
+              ><el-input v-model="form.publicBaseUrl" placeholder="https://qianguqing.cn" /><small
                 >系统据此生成支付及退款回调地址。</small
               ></el-form-item
             >
@@ -115,13 +149,13 @@
             >
           </div>
         </el-form>
-        <div class="readiness" :class="{ ready: state.ready }"
+        <div v-if="!adding" class="readiness" :class="{ ready: state.ready }"
           ><strong>{{ state.ready ? '本地配置检查通过' : '待补齐' }}</strong
           ><span>{{
             state.ready
               ? state.simulated
                 ? '证书及私钥检查通过。完成下方小程序关联后，即可保存并启用。'
-                : '配置检查通过，当前已启用真实支付。'
+                : '资料已齐全。实际收款商户以下方小程序关联为准。'
               : state.blockers.join('、')
           }}</span></div
         >
@@ -141,7 +175,7 @@
             class="program-search"
         /></div>
         <p class="program-help"
-          >关联前，请在微信商户平台完成对应AppID的授权绑定。这里管理本系统的收款关联。</p
+          >切换仅影响新订单，已有订单仍由原商户收款和退款。请保留原商户的有效凭据。</p
         >
         <el-table :data="pagedPrograms" size="small" class="program-table"
           ><el-table-column label="小程序" min-width="180"
@@ -149,6 +183,11 @@
               ><strong>{{ row.name }}</strong
               ><small class="appid">{{ row.appid }}</small></template
             ></el-table-column
+          ><el-table-column label="当前收款商户" min-width="170">
+            <template #default="{ row }">
+              <strong>{{ row.merchantName || '—' }}</strong>
+              <small class="appid">{{ row.merchantId }}</small>
+            </template></el-table-column
           ><el-table-column label="配置状态" width="160"
             ><template #default="{ row }"
               ><el-tag
@@ -171,19 +210,22 @@
                 row.paymentProblem
               }}</small></template
             ></el-table-column
-          ><el-table-column label="操作" width="130" align="right"
-            ><template #default="{ row }"
-              ><el-button
-                v-if="!row.associated && canEdit"
+          ><el-table-column label="操作" width="190" align="right"
+            ><template #default="{ row }">
+              <el-button
+                v-if="canEdit"
                 link
                 type="primary"
-                :disabled="!state.ready || dirty || busy"
+                :disabled="dirty || busy || adding"
                 :loading="connectingId === row.id"
-                @click="connect(row)"
-                >关联商户配置</el-button
-              ><el-button v-else-if="row.associated" link @click="callbackProgram = row"
+                @click="openBinding(row)"
+              >
+                {{ row.associated ? '更换商户' : '关联商户' }}
+              </el-button>
+              <el-button v-if="row.associated" link @click="callbackProgram = row"
                 >回调地址</el-button
-              ><span v-else>—</span></template
+              >
+              <span v-if="!canEdit && !row.associated">—</span></template
             ></el-table-column
           ></el-table
         >
@@ -198,8 +240,12 @@
       </div>
       <div class="form-footer payment-actions">
         <div class="activation-summary">
-          <strong>{{ state.simulated ? '启用真实支付' : '正在使用真实支付' }}</strong>
-          <small v-if="!state.simulated">保存后更新当前收款配置，历史订单保留原支付方式。</small>
+          <strong v-if="adding">新增收款商户</strong>
+          <strong v-else>{{ state.simulated ? '启用真实支付' : '正在使用真实支付' }}</strong>
+          <small v-if="adding">保存资料不会自动关联或切换小程序。</small>
+          <small v-else-if="!state.simulated"
+            >保存修改只更新所选商户的资料，包括使用该商户的历史订单渠道。</small
+          >
           <small v-else-if="dirty">保存时将校验商户资料和已启用小程序的收款关联。</small>
           <small v-else-if="state.canActivate">资料与收款关联已齐全，可直接启用。</small>
           <small v-else class="activation-blockers"
@@ -209,7 +255,7 @@
         <div v-if="canEdit" class="action-buttons">
           <el-button v-if="dirty" :disabled="busy" @click="restore">撤销修改</el-button>
           <el-button
-            v-if="state.simulated"
+            v-if="state.simulated && !adding"
             :loading="saving"
             :disabled="!dirty || busy"
             @click="save(false)"
@@ -218,14 +264,75 @@
           <el-button
             type="primary"
             :loading="saving"
-            :disabled="busy || (state.simulated ? !dirty && !state.canActivate : !dirty)"
-            @click="save(state.simulated)"
+            :disabled="busy || (state.simulated && !adding ? !dirty && !state.canActivate : !dirty)"
+            @click="save(state.simulated && !adding)"
           >
-            {{ state.simulated ? '保存并启用真实支付' : '保存修改' }}
+            {{ adding ? '保存新商户' : state.simulated ? '保存并启用真实支付' : '保存修改' }}
           </el-button>
         </div>
       </div>
     </template>
+    <el-dialog
+      v-model="bindingOpen"
+      :title="bindingProgram?.associated ? '更换收款商户' : '关联收款商户'"
+      width="min(480px, 94vw)"
+      destroy-on-close
+      :close-on-click-modal="false"
+      :show-close="!busy"
+      :close-on-press-escape="!busy"
+    >
+      <div v-if="bindingProgram" class="binding-detail">
+        <strong>{{ bindingProgram.name }} · {{ bindingProgram.appid }}</strong>
+        <div
+          >当前收款商户　{{ bindingProgram.merchantName || '未关联' }}
+          {{ bindingProgram.merchantId }}</div
+        >
+        <el-select
+          v-if="candidates.length"
+          v-model="targetId"
+          aria-label="目标收款商户"
+          placeholder="请选择收款商户"
+          filterable
+          :disabled="busy"
+        >
+          <el-option
+            v-for="m in candidates"
+            :key="m.merchantId"
+            :value="m.merchantId"
+            :disabled="!m.ready"
+            :label="m.merchantName + ' · ' + m.merchantId + (m.ready ? '' : '（资料待完善）')"
+          />
+        </el-select>
+        <el-alert
+          v-if="!hasCandidate"
+          title="请先新增其他商户或补齐资料，再进行关联。"
+          type="info"
+          :closable="false"
+        />
+        <template v-else>
+          <div>仅此小程序的新订单使用所选商户。已有订单的付款、回调和退款仍走原商户。</div>
+          <el-checkbox v-model="authorized" :disabled="busy || !targetId"
+            >已在微信商户平台确认该 AppID 与所选商户已绑定</el-checkbox
+          >
+        </template>
+        <el-alert v-if="bindingError" :title="bindingError" type="error" :closable="false" />
+      </div>
+      <template #footer>
+        <el-button :disabled="busy" @click="bindingOpen = false">取消</el-button>
+        <el-button v-if="!hasCandidate" type="primary" :disabled="busy" @click="prepareMerchant">
+          {{ candidates.length || !state?.merchants.length ? '完善资料' : '新增商户' }}
+        </el-button>
+        <el-button
+          v-else
+          type="primary"
+          :disabled="!authorized || !targetId || busy"
+          :loading="!!connectingId"
+          @click="connect()"
+        >
+          {{ bindingProgram?.associated ? '确认切换' : '确认关联' }}
+        </el-button>
+      </template>
+    </el-dialog>
     <el-dialog v-model="callbacksOpen" title="支付与退款回调" width="680px" destroy-on-close
       ><template v-if="callbackProgram"
         ><p>{{ callbackProgram.name }} · {{ callbackProgram.appid }}</p
@@ -251,6 +358,26 @@ import * as api from '@/api/ticket/payment'
 import TicketPaymentFile from './TicketPaymentFile.vue'
 const emit = defineEmits<{ 'mode-change': [simulated: boolean] }>()
 const state = ref<api.PaymentSettings>()
+const merchantPanel = ref<HTMLElement>()
+const adding = ref(false)
+const previousMerchant = ref('')
+const bindingOpen = ref(false)
+const bindingProgram = ref<api.PaymentProgram>()
+const targetId = ref('')
+const authorized = ref(false)
+const bindingError = ref('')
+const candidates = computed(() =>
+  (state.value?.merchants || []).filter((m) => m.merchantId !== bindingProgram.value?.merchantId)
+)
+const hasCandidate = computed(() => candidates.value.some((m) => m.ready))
+watch(
+  targetId,
+  () => {
+    authorized.value = false
+    bindingError.value = ''
+  },
+  { flush: 'sync' }
+)
 const loading = ref(false),
   saving = ref(false),
   checking = ref(false),
@@ -294,11 +421,34 @@ function clearSecrets() {
   form.privateKeyContent = ''
   form.publicKeyContent = ''
 }
-function accept(data: api.PaymentSettings) {
+function accept(response: api.PaymentSettings, selected = response.merchantId) {
+  const merchants = response.merchants || []
+  adding.value = selected === 'new'
+  const profile: api.MerchantProfile | undefined = adding.value
+    ? {
+        revision: 0,
+        merchantName: '',
+        merchantId: '',
+        merchantLocked: false,
+        publicBaseUrl: response.publicBaseUrl,
+        feeRate: 0.6,
+        apiV3KeyConfigured: false,
+        certificateConfigured: false,
+        privateKeyConfigured: false,
+        publicKeyConfigured: false,
+        publicKeyId: '',
+        certificateSerial: '',
+        certificateExpiresAt: null,
+        ready: false,
+        blockers: []
+      }
+    : merchants.find((m) => m.merchantId === selected)
+  const data = { ...response, ...profile, merchants }
   const modeChanged = state.value?.simulated !== data.simulated
   state.value = data
   if (modeChanged) emit('mode-change', data.simulated)
   Object.assign(form, {
+    profileId: adding.value ? 'new' : data.revision ? data.merchantId : undefined,
     revision: data.revision,
     merchantName: data.merchantName,
     merchantId: data.merchantId,
@@ -310,7 +460,15 @@ function accept(data: api.PaymentSettings) {
   saved.value = JSON.stringify(form)
 }
 function restore() {
-  if (state.value) accept(state.value)
+  if (state.value) accept(state.value, adding.value ? 'new' : state.value.merchantId)
+  error.value = ''
+}
+async function chooseMerchant(id: string) {
+  if (!state.value || busy.value || (id === 'new' && !canEdit.value)) return
+  if (dirty.value && !(await leave())) return
+  error.value = ''
+  if (id === 'new') previousMerchant.value = state.value.merchantId
+  accept(state.value, id)
 }
 async function load() {
   loading.value = true
@@ -348,11 +506,17 @@ function validateForm() {
 }
 async function save(activateRealPayment = false) {
   if (busy.value || !canEdit.value) return
+  if (adding.value && state.value?.merchants.some((m) => m.merchantId === form.merchantId.trim())) {
+    error.value = '该商户号已存在，请取消新增后选择已有商户。'
+    return
+  }
   error.value = validateForm()
   if (error.value) return
   saving.value = true
   try {
-    const activate = activateRealPayment === true && state.value?.simulated === true
+    const activate =
+      !adding.value && activateRealPayment === true && state.value?.simulated === true
+    const creating = adding.value
     if (activate) {
       try {
         await ElMessageBox.confirm(
@@ -371,12 +535,19 @@ async function save(activateRealPayment = false) {
         merchantId: form.merchantId.trim(),
         publicBaseUrl: form.publicBaseUrl.trim(),
         activateRealPayment: activate
-      })
+      }),
+      form.merchantId.trim()
     )
     if (activate && state.value?.simulated) {
       error.value = '配置已保存，真实支付尚未启用，请刷新后检查启用状态'
     } else {
-      ElMessage.success(activate ? '真实支付已启用，小程序重新进入后生效' : '支付配置已保存')
+      ElMessage.success(
+        creating
+          ? '商户已新增，原收款关联保持不变'
+          : activate
+            ? '真实支付已启用，小程序重新进入后生效'
+            : '支付配置已保存'
+      )
     }
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : '保存失败，请重新加载后核对配置再试'
@@ -389,7 +560,7 @@ async function check() {
   checking.value = true
   error.value = ''
   try {
-    accept(await api.checkPaymentSettings())
+    accept(await api.checkPaymentSettings(), state.value?.merchantId)
     ElMessage[state.value?.ready ? 'success' : 'info'](
       state.value?.ready ? '本地配置检查通过，尚未发起真实交易' : '配置尚未齐全，请补充标记的资料'
     )
@@ -399,24 +570,48 @@ async function check() {
     checking.value = false
   }
 }
-async function connect(program: api.PaymentProgram) {
-  if (!state.value?.ready || dirty.value || busy.value || !canEdit.value) return
-  try {
-    await ElMessageBox.confirm(
-      `将“${program.name}”关联到商户 ${state.value.merchantId}。请确认该AppID已在微信商户平台授权绑定。`,
-      '关联收款配置',
-      { confirmButtonText: '确认关联', type: 'info' }
-    )
-  } catch {
+function openBinding(program: api.PaymentProgram) {
+  if (!state.value || adding.value || dirty.value || busy.value || !canEdit.value) return
+  bindingProgram.value = program
+  targetId.value = ''
+  authorized.value = false
+  bindingError.value = ''
+  bindingOpen.value = true
+}
+async function prepareMerchant() {
+  if (!state.value || busy.value || !canEdit.value) return
+  bindingOpen.value = false
+  if (state.value.merchants.length) await chooseMerchant(candidates.value[0]?.merchantId || 'new')
+  merchantPanel.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+async function connect() {
+  const program = bindingProgram.value
+  const target = candidates.value.find((m) => m.merchantId === targetId.value)
+  if (
+    !bindingOpen.value ||
+    !program ||
+    !authorized.value ||
+    !target?.ready ||
+    dirty.value ||
+    busy.value ||
+    !canEdit.value
+  )
     return
-  }
   connectingId.value = program.id
-  error.value = ''
+  bindingError.value = ''
   try {
-    accept(await api.connectPaymentProgram(program.id, state.value.revision))
-    ElMessage.success('已关联商户配置，支付模式保持不变')
+    const updated = await api.connectPaymentProgram(
+      program.id,
+      target.revision,
+      target.merchantId,
+      program.paymentChannelId ?? 0
+    )
+    accept(updated, target.merchantId)
+    bindingOpen.value = false
+    ElMessage.success(program.name + ' 已关联 ' + target.merchantName + '，已有订单保持原收款渠道')
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '关联失败，请核对原支付配置'
+    bindingError.value =
+      failure instanceof Error ? failure.message : '操作失败，请刷新后核对收款关联'
   } finally {
     connectingId.value = undefined
   }
@@ -497,6 +692,39 @@ onMounted(load)
   border: 1px solid #e0ece6;
   border-radius: 12px;
   padding: 22px 24px;
+}
+.merchant-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  background: #f5f9f6;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.merchant-picker .el-select {
+  flex: 1;
+  min-width: 180px;
+  max-width: 460px;
+}
+.picker-hint {
+  font-size: 13px;
+  color: #567768;
+}
+.binding-detail {
+  display: grid;
+  gap: 16px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.binding-detail :deep(.el-checkbox) {
+  white-space: normal;
+  height: auto;
+}
+.binding-detail :deep(.el-checkbox__label) {
+  line-height: 1.5;
 }
 .program-panel {
   margin-top: 18px;

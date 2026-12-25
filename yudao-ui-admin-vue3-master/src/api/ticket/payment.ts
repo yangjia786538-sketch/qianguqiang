@@ -6,13 +6,15 @@ export interface PaymentProgram {
   appid: string
   enabled: boolean
   associated: boolean
+  merchantId: string
+  merchantName: string
+  paymentChannelId?: number
   paymentStatus: 'READY' | 'UNCONFIGURED' | 'DISABLED'
   paymentProblem?: string
   orderNotifyUrl?: string
   refundNotifyUrl?: string
 }
-export interface PaymentSettings {
-  simulated: boolean
+export interface MerchantProfile {
   revision: number
   merchantName: string
   merchantId: string
@@ -28,11 +30,17 @@ export interface PaymentSettings {
   certificateExpiresAt: string | null
   ready: boolean
   blockers: string[]
+}
+
+export interface PaymentSettings extends MerchantProfile {
+  merchants: MerchantProfile[]
+  simulated: boolean
   canActivate: boolean
   activationBlockers: string[]
   programs: PaymentProgram[]
 }
 export interface MerchantUpdate {
+  profileId?: string
   revision: number
   merchantName: string
   merchantId: string
@@ -53,10 +61,15 @@ export const savePaymentMerchant = (data: MerchantUpdate) =>
     data,
     inlineBusinessError: true
   })
-export const connectPaymentProgram = (channelId: number, revision: number) =>
+export const connectPaymentProgram = (
+  channelId: number,
+  revision: number,
+  merchantId: string,
+  expectedPaymentChannelId: number
+) =>
   request.post<PaymentSettings>({
     url: '/ticket/payment/channel/connect',
-    data: { channelId, revision },
+    data: { channelId, revision, merchantId, expectedPaymentChannelId },
     inlineBusinessError: true
   })
 export const checkPaymentSettings = () =>

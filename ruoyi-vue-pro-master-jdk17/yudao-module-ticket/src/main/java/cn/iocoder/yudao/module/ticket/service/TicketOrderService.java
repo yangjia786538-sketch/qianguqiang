@@ -42,14 +42,18 @@ public class TicketOrderService {
     private Map<String,Object> lock(String id) {
         return db.one("SELECT * FROM ticket_order WHERE tenant_id=? AND id=? FOR UPDATE",db.tenant(),id);
     }
-    private long paymentChannel(String appKey, String appid) {
-        String merchantId=paymentSettings==null?this.merchantId:paymentSettings.merchantId(this.merchantId);
-        require(merchantId!=null && !merchantId.isBlank(),"请先配置统一收款商户号");
+    private long paymentChannel(String appKey, String appid, boolean historical) {
         var app=apps.validPayApp(appKey);
         var channel=channels.validPayChannel(app.getId(),"wx_lite");
         require(channel.getConfig() instanceof WxPayClientConfig,"小程序支付渠道配置不正确");
         var config=(WxPayClientConfig)channel.getConfig();
-        require(appid.equals(config.getAppId()) && merchantId.equals(config.getMchId()),"支付渠道与小程序或统一商户号不匹配");
+        if(config.getCredentialRef()!=null) {
+            require(paymentSettings!=null,"请先配置收款商户");
+            paymentSettings.validatePayment(channel,appid,appKey,historical);
+        } else {
+            String merchant=paymentSettings==null?merchantId:paymentSettings.merchantId(merchantId);
+            require(merchant!=null && !merchant.isBlank() && appid.equals(config.getAppId()) && merchant.equals(config.getMchId()),"支付渠道与小程序或商户号不匹配");
+        }
         return channel.getId();
     }
     @Transactional(rollbackFor=Exception.class)
@@ -85,7 +89,7 @@ public class TicketOrderService {
         require(number(inventory,"stock")-number(inventory,"held")-number(inventory,"sold")>=r.quantity(),"余票不足");
         String payAppKey=string(channel,"payAppKey");
         boolean simulatedPayment=simulationEnabled();
-        long payChannelId=simulatedPayment ? 0 : paymentChannel(payAppKey,r.appid());
+        long payChannelId=simulatedPayment ? 0 : paymentChannel(payAppKey,r.appid(),false);
         int amount=Math.toIntExact(Math.multiplyExact(number(inventory,"price"),r.quantity()));
         LocalDateTime expires=current.plusMinutes(15);
         if(scheduled && ((Timestamp)slot.get("saleEndAt")).toLocalDateTime().isBefore(expires)) expires=((Timestamp)slot.get("saleEndAt")).toLocalDateTime();
@@ -146,7 +150,7 @@ public class TicketOrderService {
         }
         require("WAITING".equals(order.get("status")),"此订单不能再次支付");
         require(((Timestamp)order.get("expiresAt")).toLocalDateTime().isAfter(TicketScheduleService.now()),"订单已过支付期限，请刷新订单");
-        long configured=paymentChannel(string(order,"payAppKey"),appid);
+        long configured=paymentChannel(string(order,"payAppKey"),appid,true);
         require(configured==number(order,"payChannelId"),"支付配置已变更，请联系客服");
         var result=pay.submitOrder(new PayOrderSubmitReqVO().setId(number(order,"payOrderId")).setChannelCode("wx_lite")
                 .setChannelExtras(Map.of("openid",string(who,"openid"))),ip);
@@ -199,6 +203,28 @@ public class TicketOrderService {
         return result;
     }
     public List<Map<String,Object>> adminOrders(Long channelId, String suffix, String pickupType, int page) {
+        return adminOrders(channelId,suffix,pickupType,page,null,null);
+    }
+
+    static String orderFilters(String orderNo, String productName, List<Object> args) {
+        String id = Objects.toString(orderNo, "").trim();
+        String name = Objects.toString(productName, "").trim();
+        require(id.length() <= 80, "订单编号最多80个字符");
+        require(name.length() <= 80, "门票名称最多80个字符");
+        String sql = "";
+        if (!id.isEmpty()) {
+            sql += " AND LOCATE(UPPER(?),UPPER(id))>0";
+            args.add(id);
+        }
+        if (!name.isEmpty()) {
+            sql += " AND LOCATE(LOWER(?),LOWER(product_name))>0";
+            args.add(name);
+        }
+        return sql;
+    }
+
+    public List<Map<String,Object>> adminOrders(Long channelId, String suffix, String pickupType, int page,
+                                                 String orderNo, String productName) {
         require(page>=1 && page<=10000,"页码不正确");
         List<Object> args=new ArrayList<>(List.of(db.tenant()));
         String sql="SELECT "+PUBLIC_COLUMNS+" FROM ticket_order WHERE tenant_id=?";
@@ -211,7 +237,8 @@ public class TicketOrderService {
             require(Set.of("PHONE","ID").contains(pickupType),"取票类型不正确");
             sql+=" AND pickup_type=?"; args.add(pickupType);
         }
-        sql+=" ORDER BY created_at DESC LIMIT 20 OFFSET ?"; args.add((page-1)*20);
+        sql+=orderFilters(orderNo,productName,args);
+        sql+=" ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET ?"; args.add((page-1)*20);
         return db.list(sql,args.toArray());
     }
     @Transactional(rollbackFor=Exception.class)

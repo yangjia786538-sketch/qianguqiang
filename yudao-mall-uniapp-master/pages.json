@@ -3,7 +3,7 @@
     {
       "path": "pages/ticket/home",
       "style": {
-        "navigationBarTitleText": "千古情",
+        "navigationBarTitleText": "演出门票",
         "navigationBarTextStyle": "white",
         "navigationBarBackgroundColor": "#1A0B0D",
         "enablePullDownRefresh": false,
@@ -56,7 +56,7 @@
       "path": "pages/ticket/buy",
       "style": {
         "navigationBarTitleText": "门票预订",
-        "enablePullDownRefresh": false,
+        "enablePullDownRefresh": true,
         "navigationBarBackgroundColor": "#FFFFFF",
         "navigationBarTextStyle": "black",
         "backgroundColor": "#F5F6F7"
@@ -95,6 +95,7 @@
     {
       "path": "pages/ticket/confirm",
       "style": {
+        "enablePullDownRefresh": true,
         "navigationBarTitleText": "确认订单",
         "navigationBarBackgroundColor": "#FFFFFF",
         "navigationBarTextStyle": "black",
@@ -104,7 +105,7 @@
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "千古情",
+    "navigationBarTitleText": "演出门票",
     "navigationBarBackgroundColor": "#FFFFFF",
     "backgroundColor": "#F5F6F7"
   },

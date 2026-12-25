@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service;
 import java.util.*;
 import static cn.iocoder.yudao.module.ticket.service.TicketStore.require;
 
-/** Links mini-programs to configured payment applications under the one platform merchant. */
+/** Links mini-programs to configured payment applications while preserving explicitly selected merchants. */
 @Service
 public class TicketPaymentBinding {
     private final PayAppService apps;
@@ -26,6 +26,10 @@ public class TicketPaymentBinding {
     public String resolve(String appid, String priorKey, boolean enabled) {
         // Preserve the real association so turning simulation off restores the usual validation.
         if(isSimulated()) return priorKey!=null && !priorKey.isBlank() ? priorKey : "qgq_"+appid;
+        if(paymentSettings!=null) {
+            String managed=paymentSettings.managedKey(appid,priorKey,enabled);
+            if(managed!=null)return managed;
+        }
         String merchantId=paymentSettings==null?this.merchantId:paymentSettings.merchantId(this.merchantId);
         Set<String> matches=new LinkedHashSet<>();
         if(merchantId!=null && !merchantId.isBlank()) {
@@ -37,7 +41,7 @@ public class TicketPaymentBinding {
             if(!activeApps.isEmpty()) for(var channel: channels.getChannelListByAppIds(activeApps.keySet())) {
                 if(Integer.valueOf(0).equals(channel.getStatus()) && "wx_lite".equals(channel.getCode())
                         && activeApps.containsKey(channel.getAppId()) && channel.getConfig() instanceof WxPayClientConfig config
-                        && appid.equals(config.getAppId()) && merchantId.equals(config.getMchId())) {
+                        && config.getCredentialRef()==null && appid.equals(config.getAppId()) && merchantId.equals(config.getMchId())) {
                     matches.add(activeApps.get(channel.getAppId()));
                 }
             }
@@ -46,7 +50,7 @@ public class TicketPaymentBinding {
         if(priorKey!=null && matches.contains(priorKey)) return priorKey;
         if(matches.size()==1) return matches.iterator().next();
         require(!enabled, matches.isEmpty()
-                ? "该小程序尚未完成统一商户收款接入，请先在微信支付设置完成接入，或暂不启用后保存"
+                ? "该小程序尚未完成商户收款接入，请先在微信支付设置完成接入，或暂不启用后保存"
                 : "该小程序有多条启用的收款配置，请在微信支付设置中核对后再启用");
         // A disabled draft may exist before credentials and payment settings are ready.
         return priorKey!=null && !priorKey.isBlank() ? priorKey : "qgq_"+appid;

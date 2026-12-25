@@ -31,6 +31,23 @@ class TicketUserServiceTest {
     }
     @SuppressWarnings("unchecked") List<Map<String,Object>> rows(Map<String,Object> result){return (List<Map<String,Object>>)result.get("list");}
     @AfterEach void cleanup(){TenantContextHolder.clear();}
+    @Test void fullMobileIsRestrictedToVisitorAccess(){
+        assertEquals("13812345678",rows(service.list(1L,null,1,20,true)).get(0).get("mobile"));
+        assertEquals("138****5678",rows(service.list(1L,null,1,20,false)).get(0).get("mobile"));
+        assertEquals("",rows(service.list(2L,null,1,20,true)).get(0).get("mobile"));
+    }
+    @Test void adminUsesServerPermissionForMobileVisibility(){
+        var controller=new cn.iocoder.yudao.module.ticket.controller.admin.AdminTicketController(null,null);
+        var permissions=org.mockito.Mockito.mock(cn.iocoder.yudao.framework.security.core.service.SecurityFrameworkService.class);
+        var users=org.mockito.Mockito.mock(TicketUserService.class);
+        ReflectionTestUtils.setField(controller,"users",users);
+        ReflectionTestUtils.setField(controller,"permissions",permissions);
+        controller.users(1L,null,1,20);
+        org.mockito.Mockito.verify(users).list(1L,null,1,20,false);
+        org.mockito.Mockito.when(permissions.hasPermission("ticket:order:visitor")).thenReturn(true);
+        controller.users(1L,null,1,20);
+        org.mockito.Mockito.verify(users).list(1L,null,1,20,true);
+    }
     @Test void listsRegisteredUsersWithoutOrdersAndScopesTenantAndChannel() {
         var all=service.list(null,null,1,20);assertEquals(2L,all.get("total"));
         var filtered=service.list(1L,null,1,20);assertEquals(1L,filtered.get("total"));var user=rows(filtered).get(0);

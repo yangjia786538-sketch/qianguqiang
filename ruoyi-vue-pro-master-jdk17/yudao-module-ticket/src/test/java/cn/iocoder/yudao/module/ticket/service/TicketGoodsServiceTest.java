@@ -37,6 +37,62 @@ class TicketGoodsServiceTest {
     }
     long save(TicketGoodsService.Save r){return tx.execute(s->service.save(r));}
     long count(String table){return number(db.one("SELECT COUNT(*) AS total FROM "+table),"total");}
+    private final java.time.LocalDate day=TicketScheduleService.now().toLocalDate().plusDays(3);
+    private long priceFixture() {
+        long id=save(req(null,List.of(variant("13:00",26000,10,true),variant("15:00",28000,20,true)),true,false,true));
+        db.update("UPDATE ticket_schedule SET price=1,held=1,sold=2 WHERE session_time='13:00'");
+        db.update("UPDATE ticket_schedule SET price=2 WHERE session_time='15:00'");
+        return id;
+    }
+    private int applyPrices(long id,List<TicketGoodsService.PriceChange> selected) {
+        return tx.execute(t->service.syncPrices(new TicketGoodsService.PriceSync(1,id,day,day,selected)));
+    }
+    @Test void priceSyncChangesOnlySelectedPricesAndPreservesSpecialDates() {
+        long id=priceFixture();
+        var rows=service.previewPrices(1,id,day,day);
+        long productId=rows.get(0).productId();
+        tx.execute(t->new TicketScheduleService(db).saveBatch(new TicketRequests.ScheduleBatch(1L,productId,
+                day.plusDays(1).toString(),day.plusDays(1).toString(),List.of("13:00"),List.of(1,2,3,4,5,6,7),19800,51,45,true,false)));
+        var summary=service.list(1).get(0);
+        assertEquals(1,number(summary,"saleFromPrice"));
+        assertEquals(3,number(summary,"differentPrices"));
+        var before=db.list("SELECT * FROM ticket_schedule ORDER BY id");
+        assertEquals(2,rows.size());
+        assertEquals(1,applyPrices(id,List.of(rows.get(0))));
+        before.get(0).put("price",26000);
+        assertEquals(before,db.list("SELECT * FROM ticket_schedule ORDER BY id"));
+        assertEquals(1,applyPrices(id,List.of(rows.get(1))));
+        assertEquals(19800,number(service.list(1).get(0),"saleFromPrice"));
+        assertTrue(service.previewPrices(1,id,day,day).isEmpty());
+        assertThrows(RuntimeException.class,()->applyPrices(id,rows));
+    }
+    @Test void priceSyncRejectsStaleDuplicateAndArbitraryPricesAtomically() {
+        long id=priceFixture();
+        var rows=service.previewPrices(1,id,day,day);
+        var first=rows.get(0);
+        var forged=new TicketGoodsService.PriceChange(first.scheduleId(),first.productId(),first.date(),first.time(),1,99);
+        assertThrows(RuntimeException.class,()->applyPrices(id,List.of(forged)));
+        assertThrows(RuntimeException.class,()->applyPrices(id,List.of(first,first)));
+        db.update("UPDATE ticket_schedule SET price=21000 WHERE session_time='15:00'");
+        assertThrows(RuntimeException.class,()->applyPrices(id,rows));
+        db.update("UPDATE ticket_product SET price=27000 WHERE id=?",first.productId());
+        assertThrows(RuntimeException.class,()->applyPrices(id,List.of(first)));
+        assertEquals(1,number(db.one("SELECT price FROM ticket_schedule WHERE id=?",first.scheduleId()),"price"));
+    }
+    @Test void priceSyncIgnoresClosedAndExpiredSlotsAndChecksOwnershipAndRange() {
+        long id=priceFixture();
+        var rows=service.previewPrices(1,id,day,day);
+        assertThrows(RuntimeException.class,()->service.previewPrices(2,id,day,day));
+        assertThrows(RuntimeException.class,()->service.previewPrices(1,id,day,day.plusDays(93)));
+        assertThrows(RuntimeException.class,()->service.previewPrices(1,id,day,day.minusDays(1)));
+        assertThrows(RuntimeException.class,()->tx.execute(t->service.syncPrices(
+                new TicketGoodsService.PriceSync(1,id,day.plusDays(1),day.plusDays(1),rows))));
+        db.update("UPDATE ticket_schedule SET enabled=false WHERE session_time='13:00'");
+        db.update("UPDATE ticket_schedule SET sale_end_at=? WHERE session_time='15:00'",java.sql.Timestamp.valueOf(TicketScheduleService.now().minusDays(1)));
+        assertTrue(service.previewPrices(1,id,day,day).isEmpty());
+        assertThrows(RuntimeException.class,()->applyPrices(id,rows));
+        assertNull(service.list(1).get(0).get("saleFromPrice"));
+    }
     @Test void createsSeparateInventoryAndKeepsIdentityOnEdit(){
         long id=save(req(null,List.of(variant("13:00",18000,10,true),variant("15:00",20000,20,true)),true,false,true));
         assertEquals(2,count("ticket_product")); assertEquals(2,count("ticket_schedule"));
@@ -159,12 +215,15 @@ class TicketGoodsServiceTest {
         var controller=new cn.iocoder.yudao.module.ticket.controller.admin.AdminTicketController(c,o);
         ReflectionTestUtils.setField(controller,"sessions",s);
         when(c.products(1)).thenReturn(List.of()); when(s.prices(1,9,sessionDay())).thenReturn(List.of());
-        when(o.adminOrders(null,"123456",null,2)).thenReturn(List.of());
+        when(o.adminOrders(null,"123456",null,2,null,null)).thenReturn(List.of());
         var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller).build();
         assertEquals(200,mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/ticket/product/list").param("channelId","1")).andReturn().getResponse().getStatus());
         assertEquals(200,mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/ticket/goods/session-prices").param("channelId","1").param("goodsId","9").param("date",sessionDay())).andReturn().getResponse().getStatus());
         assertEquals(200,mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/ticket/order/list").param("suffix","123456").param("page","2")).andReturn().getResponse().getStatus());
-        verify(c).products(1); verify(s).prices(1,9,sessionDay()); verify(o).adminOrders(null,"123456",null,2);
+        verify(c).products(1); verify(s).prices(1,9,sessionDay()); verify(o).adminOrders(null,"123456",null,2,null,null);
+        assertEquals(200,mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/ticket/order/list")
+            .param("channelId","3").param("orderNo","QGQ").param("productName","桂林")).andReturn().getResponse().getStatus());
+        verify(o).adminOrders(3L,null,null,1,"QGQ","桂林");
     }
     @Test void incompleteSpecsCanBeSavedAsDraft(){
         var r=new TicketGoodsService.Save(null,1L,"待补充商品","","现场取票",List.of(new TicketGoodsService.Dimension("演出场次",List.of())),List.of(),"","",120,false,false,false);

@@ -141,7 +141,7 @@
               @change="setScheduleUpdate" /></div
           ><div v-if="simple && model.id && applySchedule" class="overwrite-note"
             ><el-checkbox v-model="overwrite">覆盖所选日期已有价格和库存</el-checkbox
-            ><span>不勾选则仅新增排期</span></div
+            ><span>不勾选只新增排期。仅改价格时，保存后可在商品列表选择“同步场次价”。</span></div
           >
           <p v-if="!simple" class="page-description">选择规格值，自动生成可售组合</p>
           <div class="dimensions-table"
@@ -307,7 +307,7 @@
           /></div>
           <div v-if="!simple && model.id && applySchedule" class="overwrite-note"
             ><el-checkbox v-model="overwrite">覆盖所选日期已有排期的价格、库存和状态</el-checkbox
-            ><span>默认仅补充新排期</span></div
+            ><span>只改价格可在保存后使用“同步场次价”，保留原库存和停售时间。</span></div
           >
           <div v-if="!simple && model.id && !applySchedule" class="schedule-guidance"
             ><InfoFilled /><div
@@ -346,15 +346,17 @@
             :class="{ 'single-price-tab': simple && !advancedSettings }"
             ><el-tab-pane label="票价与库存" name="prices"
               ><div v-if="model.id && !applySchedule" class="edit-scope-note"
-                ><span>当前价格仅供查看；改价前请选择生效日期。</span
-                ><el-button link type="primary" @click="enablePriceUpdate"
-                  >设置改价日期</el-button
-                ></div
+                ><span v-if="priceOnly">保存票档价后可预览并选择要同步的场次。未确认前，场次价不变。</span>
+                <template v-else>
+                  <span>小程序按场次价售卖。只改票价可保留每天的库存和停售时间。</span>
+                  <el-button type="primary" plain @click="priceOnly = true">只改票价</el-button>
+                  <el-button link type="primary" @click="enablePriceUpdate">调整排期和库存</el-button>
+                </template></div
               >
               <div class="pricing-workspace"
                 ><div class="price-panel"
                   ><div class="area-pricing-heading"
-                    ><h4>区域票价</h4><p>应用到所选日期的各场次</p></div
+                    ><h4>区域票价</h4><p>{{ !applySchedule ? '同区域同票种共用票档价' : model.id && !overwrite ? '只应用到新增场次' : '应用到所选日期的各场次' }}</p></div
                   >
                   <el-empty
                     v-if="!areaPriceGroups.length"
@@ -368,7 +370,7 @@
                       ><template #default="{ row }">
                         <el-input-number
                           :model-value="row.price"
-                          :disabled="!!model.id && !applySchedule"
+                          :disabled="!!model.id && !applySchedule && !priceOnly"
                           :min="0.01"
                           :max="1000000"
                           :precision="2"
@@ -565,7 +567,7 @@
             :type="model.enabled ? 'primary' : 'default'"
             :disabled="busy || sessionBusy"
             @click="save(model.enabled)"
-            >{{ sessionOpen ? '保存并添加' : model.enabled ? '保存修改' : '保存草稿' }}</el-button
+            >{{ sessionOpen ? '保存并添加' : priceOnly && !applySchedule ? '保存并预览场次价' : model.enabled ? '保存修改' : '保存草稿' }}</el-button
           ><el-button
             v-if="!model.enabled"
             v-hasPermi="['ticket:config:update']"
@@ -579,7 +581,7 @@
             v-hasPermi="['ticket:config:update']"
             :disabled="busy"
             @click="save(model.enabled)"
-            >{{ model.enabled ? '保存修改' : '保存草稿' }}</el-button
+            >{{ priceOnly && !applySchedule ? '保存并预览场次价' : model.enabled ? '保存修改' : '保存草稿' }}</el-button
           ><el-button type="primary" :disabled="busy" @click="go(3)">{{
             model.enabled ? '上架预览' : '立即上架'
           }}</el-button></template
@@ -652,7 +654,8 @@ import TicketMapFields from './TicketMapFields.vue'
 import TicketSessionInline from './TicketSessionInline.vue'
 import { reconcileVariants } from './goods-specs'
 const props = defineProps<{ goods: api.Goods; initialStep: number }>()
-const emit = defineEmits<{ close: []; saved: [] }>()
+const emit = defineEmits<{ close: []; saved: [syncGoodsId?: number] }>()
+const priceOnly = ref(false)
 const model = reactive<api.Goods>({
   mapUrl: '',
   seatMapUrl: '',
@@ -841,6 +844,7 @@ const uniformTicketSettings = computed(() =>
   })
 )
 function setScheduleUpdate(value: string | number | boolean) {
+  priceOnly.value = false
   applySchedule.value = !!value
   if (simple.value && model.id) overwrite.value = !!value
 }
@@ -849,7 +853,7 @@ function enablePriceUpdate() {
   overwrite.value = true
 }
 function updateTicketGroup(key: string, field: 'yuan' | 'stock', value: number | undefined) {
-  if (model.id && !applySchedule.value) {
+  if (model.id && !applySchedule.value && !(priceOnly.value && field === 'yuan')) {
     ElMessage.warning('请先选择改价生效日期')
     return
   }
@@ -874,7 +878,7 @@ const readyCount = computed(
 )
 const publishSummary = computed(() => {
   if (model.id && !applySchedule.value)
-    return '本次只修改门票资料；已保存的日期、场次、实际售价和库存保持原样。'
+    return '本次只修改门票资料。已有场次的售价和库存保持原样，如需改价，请在商品列表选择“同步场次价”。'
 
   const dates = applySchedule.value
     ? dateRange.value?.length === 2
@@ -1133,10 +1137,12 @@ async function save(enabled: boolean) {
     return
   }
   if (busy.value) return
-  for (const row of rows.value) {
-    row.unit = '张'
-    row.adultCount = row.discountCount > 0 ? 0 : 1
-    row.discountCount = row.discountCount > 0 ? 1 : 0
+  if (!priceOnly.value || applySchedule.value) {
+    for (const row of rows.value) {
+      row.unit = '张'
+      row.adultCount = row.discountCount > 0 ? 0 : 1
+      row.discountCount = row.discountCount > 0 ? 1 : 0
+    }
   }
   error.value =
     !model.name.trim() || !model.description.trim()
@@ -1190,8 +1196,13 @@ async function save(enabled: boolean) {
       overwrite: overwrite.value,
       enabled
     })
-    ElMessage.success(enabled ? '已上架，游客现在可以在小程序购买' : '已保存待上架，小程序暂不展示')
-    emit('saved')
+    if (priceOnly.value && !applySchedule.value) {
+      ElMessage.success('已保存票档价，已有场次尚未改价')
+      emit('saved', model.id)
+    } else {
+      ElMessage.success(enabled ? '已上架，游客现在可以在小程序购买' : '已保存待上架，小程序暂不展示')
+      emit('saved')
+    }
   } catch (e) {
     error.value = e instanceof Error ? e.message : '保存失败，请重试'
   } finally {

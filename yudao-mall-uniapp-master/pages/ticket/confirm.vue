@@ -6,6 +6,7 @@
 
     <view v-if="error" class="empty-state">
       <text class="empty-text">{{ error }}</text>
+      <button class="retry-button" :disabled="checking" @tap="verifyQuote()">重新核对</button>
       <button class="retry-button" @tap="backToBuy">返回重新选票</button>
     </view>
     <view v-else-if="!product" class="empty-state">
@@ -156,7 +157,8 @@
         <text class="notice-confirm-copy">
           付款后请至现场凭手机号后6位或身份证后6位领取纸质票；{{ refundText }}
         </text>
-        <view class="agree-row" @tap="agreed = !agreed">
+        <text v-if="quoteNotice && !agreed" class="quote-notice">{{ quoteNotice }}</text>
+        <view class="agree-row" @tap="toggleAgreement">
           <view class="agree-box" :class="{ checked: agreed }">
             <text v-if="agreed" class="agree-mark">✓</text>
           </view>
@@ -174,7 +176,7 @@
             <text class="total-caption">实付金额 · {{ quantity }}{{ product.unit || '张' }}</text>
             <text class="checkout-price"><text class="checkout-symbol">¥</text>{{ displayPrice(total) }}</text>
           </view>
-          <button class="pay-button" :disabled="busy" :loading="busy" @tap="reserve">
+          <button class="pay-button" :disabled="busy || checking" :loading="busy" @tap="reserve">
             {{ busy ? '正在提交' : simulatedPayment ? '确认并模拟付款' : '确认并微信付款' }}
           </button>
         </view>
@@ -188,10 +190,11 @@
 
 <script setup>
 import { ref, computed } from 'vue';
-import { onLoad } from '@dcloudio/uni-app';
+import { onLoad, onHide, onUnload } from '@dcloudio/uni-app';
+import { usePriceRefresh } from '@/ticket/price-refresh';
 import TicketIcon from '@/ticket/TicketIcon.vue';
 import NoticeSheet from '@/ticket/NoticeSheet.vue';
-import { loadCatalog, loadCalendar, showError, hasLogin, ensureLogin, createOrder, payOrder } from '@/ticket/api';
+import { loadCatalog, loadCalendar, showError, hasLogin, createOrder, payOrder } from '@/ticket/api';
 import { guestErrors, normalizedGuest } from '@/ticket/guest';
 import { openLogin } from '@/ticket/presentation';
 import {
@@ -217,26 +220,45 @@ const error = ref('');
 const guest = ref({ name: '', mobile: '', idCard: '' });
 const fieldErrors = ref({});
 const fieldFocus = ref('');
-const agreed = ref(true);
+const agreed = ref(false);
 const noticeSheetOpen = ref(false);
 const busy = ref(false);
+const checking = ref(false);
+const quoteNotice = ref('');
+
+function toggleAgreement() {
+  if (busy.value) return;
+  agreed.value = !agreed.value;
+  if (agreed.value) quoteNotice.value = '';
+}
 
 let requestKey = '';
 let requestBody = '';
 let routeProductId = '';
+let routeScheduleId = '';
+let routeMonth = '';
+let lastPrice;
+let ready = false;
+let pageRevision = 0;
+function cancelPendingSubmit() { pageRevision++; }
+onHide(cancelPendingSubmit);
+onUnload(() => {
+  ready = false;
+  cancelPendingSubmit();
+});
 
 const title = computed(() => baseProductTitle(product.value));
 const ticketMeta = computed(() => parseTicketMeta(product.value));
 const eligibilityText = computed(() => ticketEligibility(product.value, true));
 const total = computed(() => unitPrice.value * quantity.value);
-const refundText = computed(() => product.value?.refundPolicy?.text || '如需退票请联系客服并提供订单号，客服核实后办理。');
+const refundText = computed(() => product.value?.refundPolicy?.text || '如需退款，请联系客服');
 const dateLabel = computed(() => {
   if (!selectedDate.value) return '';
   const wk = formatWeekday(selectedDate.value, today.value);
   return `${selectedDate.value.slice(5)}${wk ? ' ' + wk : ''}`;
 });
 
-onLoad(async params => {
+onLoad(params => {
   const id = params?.id || '';
   const qty = Number(params?.quantity || 0);
   const scheduleId = params?.scheduleId || '';
@@ -260,52 +282,77 @@ onLoad(async params => {
     return;
   }
 
-  if (draftMatches) {
-    product.value = draft.product;
-    slot.value = draft.slot || null;
-    unitPrice.value = Number(draft.price ?? draft.slot?.price ?? draft.product.price ?? 0);
-    quantity.value = Math.max(1, Number.isInteger(qty) && qty > 0 ? qty : Number(draft.quantity) || 1);
-    selectedDate.value = draft.selectedDate || draft.slot?.performanceDate || '';
-    selectedTime.value = draft.selectedTime || draft.slot?.sessionTime || '';
-    today.value = draft.today || '';
-    simulatedPayment.value = Boolean(draft.simulatedPayment);
-    return;
-  }
-
-  await hydrateFromServer(id, scheduleId, requestedMonth, qty || 1);
+  const saved = draftMatches ? draft : null;
+  routeProductId = id || saved?.product.id;
+  routeScheduleId = scheduleId || saved?.slot?.id || '';
+  routeMonth = saved?.slot?.performanceDate?.slice(0, 7) || requestedMonth;
+  quantity.value = qty || Number(saved?.quantity) || 1;
+  lastPrice = saved?.price ?? saved?.slot?.price ?? saved?.product.price;
+  ready = true;
 });
 
-async function hydrateFromServer(id, scheduleId, requestedMonth, qty) {
-  try {
-    error.value = '';
-    const catalog = await loadCatalog();
-    const found = catalog.products.find(p => String(p.id) === String(id));
-    if (!found) throw new Error('门票已下架，请返回重新选票');
-    simulatedPayment.value = Boolean(catalog.simulatedPayment);
-    today.value = catalog.today || '';
-    product.value = found;
+usePriceRefresh(() => {
+  if (!busy.value) return verifyQuote();
+});
 
+async function verifyQuote() {
+  if (!ready || checking.value) return false;
+  checking.value = true;
+  try {
+    const catalog = await loadCatalog();
+    const found = catalog.products.find(p => String(p.id) === String(routeProductId));
+    if (!found) throw new Error('门票已下架，请返回重新选票');
+    let current = null;
     if (found.scheduled) {
-      const m = /^\d{4}-\d{2}$/.test(requestedMonth) ? requestedMonth : (catalog.today || '').slice(0, 7);
+      const m = /^\d{4}-\d{2}$/.test(routeMonth) ? routeMonth : catalog.today.slice(0, 7);
       const calendar = await loadCalendar(found.id, m);
-      today.value = calendar.today || today.value;
-      const foundSlot = calendar.rows.find(
-        s => String(s.id) === String(scheduleId) && s.available > 0 && s.saleEndAt > calendar.serverTime && s.performanceDate >= today.value,
+      current = calendar.rows.find(
+        s => String(s.id) === String(routeScheduleId) && s.available > 0 &&
+          s.saleEndAt > calendar.serverTime && s.performanceDate >= calendar.today,
       );
-      if (!foundSlot) throw new Error('所选场次已不可订，请返回重新选择');
-      slot.value = foundSlot;
-      unitPrice.value = Number(foundSlot.price);
-      selectedDate.value = foundSlot.performanceDate;
-      selectedTime.value = foundSlot.sessionTime;
-      quantity.value = Math.min(Math.max(1, qty), Math.min(10, Number(foundSlot.available)));
+      if (!current) throw new Error('所选场次已不可订，请返回重新选择');
+      today.value = calendar.today;
     } else {
-      if (Number(found.available) <= 0) throw new Error('该门票已售罄，请返回重新选择');
-      slot.value = null;
-      unitPrice.value = Number(found.price);
-      quantity.value = Math.min(Math.max(1, qty), Math.min(10, Number(found.available)));
+      if (routeScheduleId) throw new Error('票档已变化，请返回重新选票');
+      today.value = catalog.today;
     }
+    const offer = current || found;
+    const price = Number(offer.price);
+    const available = Number(offer.available);
+    if (!Number.isSafeInteger(price) || price < 0 || offer.price == null || !String(offer.price).trim()) {
+      throw new Error('未能核实票价，请重试');
+    }
+    if (!Number.isInteger(quantity.value) || quantity.value < 1 || !(quantity.value <= Math.min(10, available))) {
+      throw new Error('所选数量已不可订，请返回重新选票');
+    }
+    const priceChanged = lastPrice != null && Number(lastPrice) !== price;
+    const termsChanged = product.value && (product.value.description !== found.description ||
+      product.value.refundPolicy?.text !== found.refundPolicy?.text ||
+      simulatedPayment.value !== Boolean(catalog.simulatedPayment) ||
+      selectedDate.value !== (current?.performanceDate || '') || selectedTime.value !== (current?.sessionTime || ''));
+    lastPrice = price;
+    error.value = '';
+    simulatedPayment.value = Boolean(catalog.simulatedPayment);
+    product.value = found;
+    slot.value = current;
+    unitPrice.value = price;
+    selectedDate.value = current?.performanceDate || '';
+    selectedTime.value = current?.sessionTime || '';
+    if (priceChanged || termsChanged) {
+      agreed.value = false;
+      quoteNotice.value = priceChanged
+        ? '票价已更新为 ¥' + displayPrice(price) + '，请核对金额并重新勾选购票须知'
+        : '购票信息已变化，请重新核对并勾选购票须知';
+      showError(new Error(priceChanged ? '票价已更新，请重新确认' : '购票信息已更新，请重新确认'));
+      return false;
+    }
+    return true;
   } catch (e) {
-    error.value = e.message || '订单信息加载失败，请返回重试';
+    error.value = e.message || '未能核实订单信息，请重试';
+    agreed.value = false;
+    return false;
+  } finally {
+    checking.value = false;
   }
 }
 
@@ -339,7 +386,7 @@ function backToBuy() {
 }
 
 async function reserve() {
-  if (busy.value || !product.value) return;
+  if (busy.value || checking.value || error.value || !product.value) return;
   if (!hasLogin()) {
     openLogin();
     return;
@@ -375,10 +422,11 @@ async function reserve() {
   }
 
   busy.value = true;
+  const revision = pageRevision;
   let order;
   let paymentResult;
   try {
-    await ensureLogin();
+    if (!(await verifyQuote()) || !agreed.value || revision !== pageRevision) return;
     order = await createOrder({ ...data, requestKey });
     if (order.amount !== unitPrice.value * quantity.value) {
       throw new Error('价格已更新，请在订单中核对后再付款');
@@ -386,17 +434,18 @@ async function reserve() {
     if (product.value.refundPolicy?.text && order.refundRuleText !== product.value.refundPolicy.text) {
       throw new Error('退票规则已更新，请在订单中核对后再付款');
     }
-    if (order.status === 'WAITING') {
+    if (order.status === 'WAITING' && revision === pageRevision) {
       paymentResult = await payOrder(order.id);
     }
   } catch (e) {
     showError(e);
-    return;
+    // If the server already created an order, show that order before any retry.
+    if (!order?.id) return;
   } finally {
     busy.value = false;
   }
 
-  if (order) {
+  if (order && ready) {
     clearBookingDraft();
     uni.redirectTo({
       url: '/pages/ticket/order?id=' + encodeURIComponent(order.id) + (paymentResult?.pending ? '&payment=pending' : ''),
@@ -406,6 +455,14 @@ async function reserve() {
 </script>
 
 <style scoped>
+.quote-notice {
+  display: block;
+  color: #A82424;
+  font-size: 25rpx;
+  line-height: 1.6;
+  margin-top: 16rpx;
+}
+
 .confirm-page {
   min-height: 100vh;
   box-sizing: border-box;

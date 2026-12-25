@@ -1,5 +1,20 @@
 <script setup>
-// The ticket entry deliberately initializes only its own catalog and login flow.
+// #ifdef MP-WEIXIN
+// Runtime signals are best effort. Never include page parameters, user data or raw exceptions.
+function recordRuntime(event, reason) {
+  try {
+    const route = getCurrentPages().slice(-1)[0]?.route || '';
+    const page = /^pages\/ticket\/[a-z]+$/.test(route) ? route : 'other';
+    const type = String(reason?.name || reason || '').match(/^(TypeError|RangeError|ReferenceError|SyntaxError|Error)\b/)?.[1] || 'unknown';
+    wx.getRealtimeLogManager?.().warn('ticket-runtime', event, page, type);
+  } catch { /* Logging is unavailable on some clients. */ }
+}
+if (typeof wx !== 'undefined') {
+  wx.onError?.(message => recordRuntime('error', message));
+  wx.onUnhandledRejection?.(event => recordRuntime('rejection', event?.reason));
+  wx.onMemoryWarning?.(() => recordRuntime('memory'));
+}
+// #endif
 </script>
 <style>
 @import "./ticket/eternal-theme.css";

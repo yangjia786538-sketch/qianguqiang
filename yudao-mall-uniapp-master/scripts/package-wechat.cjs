@@ -1,6 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const unusedArtwork = ['static/ticket/art/changan-ink-v1.png', 'static/ticket/art/changan-hero-v2.png'];
+const unusedArtwork = require('../manifest.json')['mp-weixin'].packOptions.ignore
+  .filter(rule => rule.type === 'file' && /^static\/ticket\/art\/[\w.-]+\.(png|jpg)$/.test(rule.value))
+  .map(rule => rule.value);
 
 function pruneUnusedArtwork(output) {
   const root = fs.realpathSync(path.resolve(output));

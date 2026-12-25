@@ -67,77 +67,8 @@ export function formatWeekday(date, today) {
   return ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()] || '';
 }
 
-const FIELD_LINE_RE = /^([\u4e00-\u9fa5A-Za-z0-9/]{2,10})\s*[：:]\s*(.*)$/;
-const LIST_ITEM_RE = /^(?:[0-9一二三四五六七八九十]+[、.．)）]|[①②③④⑤⑥⑦⑧⑨⑩•·▪\-—])/;
-const HIGHLIGHT_RE = /(仅限|不可|严禁|禁止|须知|注意|提醒|请务必|温馨提示)/;
-
-function joinBrokenLine(prev, next) {
-  const left = prev.trimEnd();
-  const right = next.trimStart();
-  if (!left) return right;
-  if (!right) return left;
-  const needSpace = /[A-Za-z0-9]$/.test(left) && /^[A-Za-z0-9]/.test(right);
-  return left + (needSpace ? ' ' : '') + right;
-}
-
-export function parseDescriptionContent(description) {
-  const raw = String(description || '').replace(/\r\n?/g, '\n').trim();
-  if (!raw) return { highlights: [], specs: [], paragraphs: [] };
-
-  const rawLines = raw.split('\n');
-  const merged = [];
-  let prevWasBlank = true;
-
-  for (const rawLine of rawLines) {
-    const trimmed = rawLine.trim();
-    if (!trimmed) {
-      prevWasBlank = true;
-      continue;
-    }
-    const isIndented = /^[ \t\u3000]+/.test(rawLine);
-    const isNewField = FIELD_LINE_RE.test(trimmed);
-    const isListItem = LIST_ITEM_RE.test(trimmed);
-    const prev = merged.length ? merged[merged.length - 1] : '';
-    const prevEndedSentence = /[。！？!?;；]$/.test(prev);
-
-    if (
-      !prevWasBlank &&
-      merged.length > 0 &&
-      !isNewField &&
-      !isListItem &&
-      (isIndented || !prevEndedSentence)
-    ) {
-      merged[merged.length - 1] = joinBrokenLine(prev, trimmed);
-    } else {
-      merged.push(trimmed);
-    }
-    prevWasBlank = false;
-  }
-
-  const highlights = [];
-  const specs = [];
-  const paragraphs = [];
-
-  for (const line of merged) {
-    const fieldMatch = line.match(FIELD_LINE_RE);
-    if (fieldMatch && fieldMatch[2].trim()) {
-      specs.push({
-        label: fieldMatch[1].trim(),
-        value: fieldMatch[2].trim().replace(/\s{2,}/g, ' '),
-      });
-    } else if (!specs.length && highlights.length < 2 && line.length <= 60 && HIGHLIGHT_RE.test(line)) {
-      highlights.push(line.replace(/\s{2,}/g, ' '));
-    } else {
-      paragraphs.push(line.replace(/\s{2,}/g, ' '));
-    }
-  }
-
-  return { highlights, specs, paragraphs };
-}
-
 export function buildNoticeData(product) {
-  const refundText = product?.refundPolicy?.text || '如需退票，请联系客服并提供订单号，客服核实后办理。';
-  const parsed = parseDescriptionContent(product?.description);
+  const description = String(product?.description ?? '').replace(/\r\n?/g, '\n');
   const rules = [
     {
       num: '01',
@@ -152,14 +83,12 @@ export function buildNoticeData(product) {
     {
       num: '03',
       title: '退款说明',
-      body: refundText,
+      body: '如需退款，请联系客服',
     },
   ];
   return {
     subtitle: product ? `${baseProductTitle(product)} · ${ticketName(product)}` : '',
-    highlights: parsed.highlights,
-    specs: parsed.specs,
-    paragraphs: parsed.paragraphs,
+    description: description.trim() ? description : '',
     rules,
   };
 }
@@ -170,9 +99,8 @@ export function buildNoticeItems(product) {
     title: `${Number(rule.num)}. ${rule.title}`,
     body: rule.body,
   }));
-  const desc = String(product?.description || '').trim();
-  if (desc) {
-    items.push({ title: '4. 门票与优待说明', body: desc });
+  if (data.description) {
+    items.push({ title: '4. 门票与优待说明', body: data.description });
   }
   return items;
 }

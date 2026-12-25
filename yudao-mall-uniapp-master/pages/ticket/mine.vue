@@ -3,7 +3,7 @@
     <view class="profile-header" @tap="login">
       <view class="avatar"><TicketIcon name="mine" active :size="52" /></view>
       <view class="profile-copy">
-        <text class="profile-name">{{ profile?.phoneBound ? '千古情游客' : '点击登录' }}</text>
+        <text class="profile-name">{{ profile?.phoneBound ? '我的账户' : '点击登录' }}</text>
         <text class="profile-description">{{ profile?.mobileMasked || '查看订单与现场取票信息' }}</text>
       </view>
       <text v-if="!profile?.phoneBound" class="identity-link">去登录 ›</text>
@@ -40,9 +40,14 @@
           <text class="service-label">联系客服</text>
           <text class="chevron">›</text>
         </view>
+        <view class="service-row" @tap="openGuide('terms')">
+          <TicketIcon name="document" :size="36" />
+          <text class="service-label">用户服务协议</text>
+          <text class="chevron">›</text>
+        </view>
         <view class="service-row" @tap="openGuide('privacy')">
           <TicketIcon name="shield" :size="36" />
-          <text class="service-label">隐私说明</text>
+          <text class="service-label">隐私政策</text>
           <text class="chevron">›</text>
         </view>
       </view>
@@ -89,7 +94,7 @@ function login() {
 }
 function showOrders(state) { if (!hasLogin()) { openLogin(state); return; } openOrders(state); }
 function signOut() {
-  uni.showModal({ title: '退出当前登录', content: '退出后可再次微信登录查看原有订单。', success: result => {
+  uni.showModal({ title: '退出当前登录', content: '退出后可重新登录查看原有订单。', success: result => {
     if (result.confirm) { logout(); ++profileRequest; profile.value = null; profileError.value = ''; loggedIn.value = false; summary.value = null; summaryError.value = ''; }
   } });
 }

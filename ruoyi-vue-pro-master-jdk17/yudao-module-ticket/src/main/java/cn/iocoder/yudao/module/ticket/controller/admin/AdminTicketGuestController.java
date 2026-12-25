@@ -15,4 +15,9 @@ public class AdminTicketGuestController {
  public record Reveal(String id,String purpose){}
  @PostMapping("/visitor") @PreAuthorize("@ss.hasPermission('ticket:order:visitor')")
  public CommonResult<?> visitor(@RequestBody Reveal r){return success(guests.reveal(r.id(),getLoginUserId(),r.purpose()));}
+ public record VisitorPage(java.util.List<String> ids,String purpose){}
+ @PostMapping("/visitors") @PreAuthorize("@ss.hasPermission('ticket:order:visitor')")
+ public CommonResult<?> visitors(@RequestBody VisitorPage page){
+     return success(guests.revealPage(page.ids(),getLoginUserId(),page.purpose()));
+ }
 }

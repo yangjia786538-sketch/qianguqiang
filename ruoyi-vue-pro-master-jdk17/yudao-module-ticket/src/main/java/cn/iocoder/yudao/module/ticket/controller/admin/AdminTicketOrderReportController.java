@@ -18,13 +18,19 @@ public class AdminTicketOrderReportController {
     private final TicketOrderReportService reports;
     public AdminTicketOrderReportController(TicketOrderReportService reports) {this.reports=reports;}
     @GetMapping("/list")
-    public CommonResult<?> list(@RequestParam(required=false) Long channelId,@RequestParam(required=false) String start,@RequestParam(required=false) String end,@RequestParam(required=false) String orderNo,@RequestParam(defaultValue="ALL") String state,@RequestParam(defaultValue="1") int page) {
-        return CommonResult.success(reports.query(channelId,start,end,orderNo,state,page,false));
+    public CommonResult<?> list(@RequestParam(required=false) Long channelId,@RequestParam(required=false) String start,
+            @RequestParam(required=false) String end,@RequestParam(required=false) String orderNo,
+            @RequestParam(required=false) String productName,@RequestParam(defaultValue="ALL") String state,
+            @RequestParam(defaultValue="1") int page) {
+        return CommonResult.success(reports.query(channelId,start,end,orderNo,productName,state,page,false));
     }
     @GetMapping("/export")
     @SuppressWarnings("unchecked")
-    public void export(HttpServletResponse response,@RequestParam(required=false) Long channelId,@RequestParam(required=false) String start,@RequestParam(required=false) String end,@RequestParam(required=false) String orderNo,@RequestParam(defaultValue="ALL") String state) throws java.io.IOException {
-        var result=reports.query(channelId,start,end,orderNo,state,1,true);
+    public void export(HttpServletResponse response,@RequestParam(required=false) Long channelId,
+            @RequestParam(required=false) String start,@RequestParam(required=false) String end,
+            @RequestParam(required=false) String orderNo,@RequestParam(required=false) String productName,
+            @RequestParam(defaultValue="ALL") String state) throws java.io.IOException {
+        var result=reports.query(channelId,start,end,orderNo,productName,state,1,true);
         var rows=(List<Map<String,Object>>)result.get("list");
         List<List<Object>> data=new ArrayList<>();
         for(var row:rows) {
